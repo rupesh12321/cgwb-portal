@@ -74,6 +74,56 @@
       </div>
     </div>
 
+    <!-- Create Well ID (Available to Users for Assigned / Selected Project) -->
+    <div class="card shadow-sm p-4 mb-4 border-primary">
+      <h5 class="fw-bold text-primary mb-2">Create New Well ID (Auto-Adds to Selected Project)</h5>
+      <p class="text-muted small mb-3" id="userWellHint">Select project and fill site details to add a new Well ID directly into that project.</p>
+      <div id="userWellAlert" class="alert d-none fw-bold"></div>
+
+      <form id="userCreateWellForm" class="row g-3">
+        <div class="col-md-3">
+          <label class="form-label small fw-bold">Select Project *</label>
+          <select id="uw_project" class="form-select" required>
+            <option value="PIB">PIB</option>
+            <option value="NHP">NHP</option>
+            <option value="GWMR">Ground Water Monitoring</option>
+            <option value="NAQUIM">NAQUIM</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-bold">Well ID *</label>
+          <input type="text" id="uw_well_id" class="form-control" placeholder="e.g. W201859075565999" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-bold">District *</label>
+          <input type="text" id="uw_district" class="form-control" placeholder="Enter District" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-bold">Taluka / Block *</label>
+          <input type="text" id="uw_taluka" class="form-control" placeholder="Enter Taluka" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-bold">Village *</label>
+          <input type="text" id="uw_village" class="form-control" placeholder="Enter Village" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-bold">Well Type</label>
+          <input type="text" id="uw_well_type" class="form-control" value="Bore Well">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-bold">Latitude (Northing) *</label>
+          <input type="text" id="uw_lat" class="form-control" placeholder="e.g. 21.145800" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-bold">Longitude (Easting) *</label>
+          <input type="text" id="uw_lon" class="form-control" placeholder="e.g. 79.088200" required>
+        </div>
+        <div class="col-12">
+          <button type="submit" class="btn btn-primary fw-bold px-4">Create & Add Well to Project</button>
+        </div>
+      </form>
+    </div>
+
     <!-- Project Data Entry Form -->
     <div id="formSection" class="card shadow p-4 mb-5 d-none">
       <div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
@@ -243,6 +293,27 @@
       }
     }
 
+    function configureUserWellProjectSelect() {
+      const selectEl = document.getElementById('uw_project');
+      const hintEl = document.getElementById('userWellHint');
+
+      if (loggedInUserProject !== 'ALL') {
+        Array.from(selectEl.options).forEach(opt => {
+          opt.hidden = opt.value !== loggedInUserProject;
+          opt.disabled = opt.value !== loggedInUserProject;
+        });
+        selectEl.value = loggedInUserProject;
+        const projLabel = loggedInUserProject === 'GWMR' ? 'Ground Water Monitoring' : loggedInUserProject;
+        hintEl.textContent = `Assigned Project (${projLabel}): New Well ID will be automatically added to ${projLabel}.`;
+      } else {
+        Array.from(selectEl.options).forEach(opt => {
+          opt.hidden = false;
+          opt.disabled = false;
+        });
+        hintEl.textContent = 'ALL Projects Access: Select any project to automatically add the new Well ID to that project.';
+      }
+    }
+
     async function loadProfile() {
       const res = await fetch('/api/me');
       const user = await res.json();
@@ -261,6 +332,8 @@
           w.style.display = 'none';
         }
       });
+
+      configureUserWellProjectSelect();
     }
 
     function fillDatalist(listId, values) {
@@ -276,7 +349,7 @@
       ).join('');
     }
 
-    async function loadWellsForProject(proj) {
+    async function loadWellsForProject(proj, autoSelectWellId = '') {
       const badge = document.getElementById('metaCountBadge');
       badge.textContent = 'Loading...';
       const res = await fetch(`/api/wells?project=${encodeURIComponent(proj)}`);
@@ -300,6 +373,11 @@
       fillDatalist('wellTypeList', projectWells.map(w => w.well_type));
       fillWellIdDatalist(projectWells);
       clearCoords();
+
+      if (autoSelectWellId) {
+        document.getElementById('well_id').value = autoSelectWellId;
+        onWellIdSelect();
+      }
     }
 
     function onDistrictChange() {
@@ -432,7 +510,7 @@
       );
     }
 
-    function openProjectForm(projectCode, displayTitle) {
+    function openProjectForm(projectCode, displayTitle, autoSelectWellId = '') {
       document.getElementById('project_name').value = projectCode;
       document.getElementById('selectedProjectTitle').textContent = displayTitle || projectCode;
       document.getElementById('msgBox').classList.add('d-none');
@@ -440,6 +518,11 @@
       document.getElementById('target_lon').value = '';
       document.getElementById('assignedMetaInfo').textContent = '';
       document.getElementById('formSection').classList.remove('d-none');
+
+      const uwProjEl = document.getElementById('uw_project');
+      if (uwProjEl && !uwProjEl.querySelector(`option[value="${projectCode}"]`)?.disabled) {
+        uwProjEl.value = projectCode;
+      }
 
       const seasonWrap = document.getElementById('seasonWrapper');
       const seasonInput = document.getElementById('season');
@@ -453,10 +536,57 @@
       }
 
       setCurrentDateTime();
-      loadWellsForProject(projectCode);
+      loadWellsForProject(projectCode, autoSelectWellId);
       fetchGPS();
       document.getElementById('formSection').scrollIntoView({ behavior: 'smooth' });
     }
+
+    document.getElementById('userCreateWellForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const alertBox = document.getElementById('userWellAlert');
+      const payload = {
+        project_name: document.getElementById('uw_project').value,
+        well_id: document.getElementById('uw_well_id').value,
+        district: document.getElementById('uw_district').value,
+        taluka: document.getElementById('uw_taluka').value,
+        village: document.getElementById('uw_village').value,
+        well_type: document.getElementById('uw_well_type').value,
+        latitude: document.getElementById('uw_lat').value,
+        longitude: document.getElementById('uw_lon').value
+      };
+
+      const res = await fetch('/api/create-well', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+
+      if (data.success) {
+        alertBox.className = 'alert alert-success fw-bold';
+        alertBox.textContent = data.message;
+        alertBox.classList.remove('d-none');
+
+        const createdProj = data.well ? data.well.project_name : payload.project_name;
+        const createdWellId = data.well ? data.well.well_id : payload.well_id.trim();
+
+        document.getElementById('userCreateWellForm').reset();
+        document.getElementById('uw_well_type').value = 'Bore Well';
+        configureUserWellProjectSelect();
+        if (loggedInUserProject === 'ALL') {
+          document.getElementById('uw_project').value = createdProj;
+        }
+
+        const activeFormProj = document.getElementById('project_name').value;
+        if (!document.getElementById('formSection').classList.contains('d-none') && activeFormProj === createdProj) {
+          await loadWellsForProject(createdProj, createdWellId);
+        }
+      } else {
+        alertBox.className = 'alert alert-danger fw-bold';
+        alertBox.textContent = data.message;
+        alertBox.classList.remove('d-none');
+      }
+    });
 
     document.getElementById('recordForm').addEventListener('submit', async (e) => {
       e.preventDefault();
