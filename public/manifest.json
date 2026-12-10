@@ -1,15 +1,20 @@
 {
+  "id": "/",
   "name": "CGWB Field Portal",
   "short_name": "CGWB App",
+  "description": "Central Ground Water Board field data reporting and monitoring portal.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#062b52",
   "theme_color": "#0369a1",
   "icons": [
     {
       "src": "/CGWB.logo.jpg",
-      "sizes": "512x512",
-      "type": "image/jpeg"
+      "sizes": "1200x800",
+      "type": "image/jpeg",
+      "purpose": "any"
     }
   ]
 }
