@@ -120,7 +120,6 @@ db.serialize(() => {
     assigned_project TEXT
   )`);
 
-  // Ensure plain_password column exists even if old cgwb_data.db was created earlier
   db.run(`ALTER TABLE users ADD COLUMN plain_password TEXT`, (err) => {
     // Ignore duplicate column error if already exists
   });
@@ -185,6 +184,11 @@ function checkAuth(role) {
     if (role && req.session.user.role !== role) return res.status(403).send('Access Denied');
     next();
   };
+}
+
+function checkLoggedIn(req, res, next) {
+  if (!req.session.user) return res.status(401).json({ success: false, message: 'Not logged in.' });
+  next();
 }
 
 app.get('/', (req, res) => {
@@ -312,64 +316,92 @@ function findExistingWellId(wellIdToCheck, callback) {
   );
 }
 
-// Admin Only: Create a new Well ID with strict global uniqueness check
-app.post('/api/create-well', checkAuth('admin'), (req, res) => {
+const VALID_PROJECTS = ['PIB', 'NHP', 'GWMR', 'NAQUIM'];
+
+// Admin & Logged-in User: Create a new Well ID with project assignment & global uniqueness check
+app.post('/api/create-well', checkLoggedIn, (req, res) => {
   const { project_name, well_id, district, taluka, village, well_type, latitude, longitude } = req.body;
 
   if (!project_name || !well_id || !district || !taluka || !village || !latitude || !longitude) {
     return res.json({ success: false, message: 'Please fill all required Well fields (Project, Well ID, District, Taluka, Village, Latitude, Longitude).' });
   }
 
-  const trimmedWellId = String(well_id).trim();
+  const cleanProj = String(project_name).trim().toUpperCase();
+  if (!VALID_PROJECTS.includes(cleanProj)) {
+    return res.json({ success: false, message: 'Invalid project selected.' });
+  }
 
-  findExistingWellId(trimmedWellId, (existing) => {
-    if (existing) {
+  const proceedCreateWell = (assignedProj) => {
+    if (req.session.user.role !== 'admin' && assignedProj !== 'ALL' && cleanProj !== assignedProj) {
+      const label = assignedProj === 'GWMR' ? 'Ground Water Monitoring' : assignedProj;
       return res.json({
         success: false,
-        message: `Duplicate Well ID Blocked! Well ID "${existing.well_id}" already exists in ${existing.source}. Well ID must be 100% unique.`
+        message: `Access Denied! You can only create Well IDs in your assigned project (${label}).`
       });
     }
 
-    const cleanWell = {
-      project_name: project_name.trim(),
-      well_id: trimmedWellId,
-      district: district.trim(),
-      taluka: taluka.trim(),
-      village: village.trim(),
-      well_type: (well_type || 'Bore Well').trim(),
-      latitude: String(latitude).trim(),
-      longitude: String(longitude).trim(),
-      created_by: req.session.user.username
-    };
+    const trimmedWellId = String(well_id).trim();
 
-    db.run(
-      `INSERT INTO wells (project_name, well_id, district, taluka, village, well_type, latitude, longitude, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        cleanWell.project_name, cleanWell.well_id, cleanWell.district, cleanWell.taluka,
-        cleanWell.village, cleanWell.well_type, cleanWell.latitude, cleanWell.longitude, cleanWell.created_by
-      ],
-      function (err) {
-        if (err) {
-          if (err.message && err.message.includes('UNIQUE')) {
-            return res.json({
-              success: false,
-              message: `Duplicate Well ID Blocked! "${cleanWell.well_id}" already exists.`
-            });
-          }
-          return res.json({ success: false, message: 'Error saving new Well ID: ' + err.message });
-        }
-
-        if (cleanWell.project_name === 'GWMR') gwmrMetaWells.unshift(cleanWell);
-        else if (cleanWell.project_name === 'PIB') pibMetaWells.unshift(cleanWell);
-        else if (cleanWell.project_name === 'NHP') nhpMetaWells.unshift(cleanWell);
-
-        res.json({
-          success: true,
-          message: `Unique Well ID "${cleanWell.well_id}" created and added to ${cleanWell.project_name === 'GWMR' ? 'Ground Water Monitoring' : cleanWell.project_name}!`
+    findExistingWellId(trimmedWellId, (existing) => {
+      if (existing) {
+        return res.json({
+          success: false,
+          message: `Duplicate Well ID Blocked! Well ID "${existing.well_id}" already exists in ${existing.source}. Well ID must be 100% unique.`
         });
       }
-    );
+
+      const cleanWell = {
+        project_name: cleanProj,
+        well_id: trimmedWellId,
+        district: district.trim(),
+        taluka: taluka.trim(),
+        village: village.trim(),
+        well_type: (well_type || 'Bore Well').trim(),
+        latitude: String(latitude).trim(),
+        longitude: String(longitude).trim(),
+        created_by: req.session.user.username
+      };
+
+      db.run(
+        `INSERT INTO wells (project_name, well_id, district, taluka, village, well_type, latitude, longitude, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          cleanWell.project_name, cleanWell.well_id, cleanWell.district, cleanWell.taluka,
+          cleanWell.village, cleanWell.well_type, cleanWell.latitude, cleanWell.longitude, cleanWell.created_by
+        ],
+        function (err) {
+          if (err) {
+            if (err.message && err.message.includes('UNIQUE')) {
+              return res.json({
+                success: false,
+                message: `Duplicate Well ID Blocked! "${cleanWell.well_id}" already exists.`
+              });
+            }
+            return res.json({ success: false, message: 'Error saving new Well ID: ' + err.message });
+          }
+
+          if (cleanWell.project_name === 'GWMR') gwmrMetaWells.unshift(cleanWell);
+          else if (cleanWell.project_name === 'PIB') pibMetaWells.unshift(cleanWell);
+          else if (cleanWell.project_name === 'NHP') nhpMetaWells.unshift(cleanWell);
+
+          const projDisplay = cleanWell.project_name === 'GWMR' ? 'Ground Water Monitoring' : cleanWell.project_name;
+          res.json({
+            success: true,
+            well: cleanWell,
+            message: `Unique Well ID "${cleanWell.well_id}" created and added to ${projDisplay}!`
+          });
+        }
+      );
+    });
+  };
+
+  if (req.session.user.role === 'admin') {
+    return proceedCreateWell('ALL');
+  }
+
+  db.get(`SELECT assigned_project FROM users WHERE id = ?`, [req.session.user.id], (err, uRow) => {
+    const assignedProj = ((uRow && uRow.assigned_project) || req.session.user.assigned_project || 'ALL').trim().toUpperCase();
+    proceedCreateWell(assignedProj);
   });
 });
 
