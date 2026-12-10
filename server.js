@@ -6,7 +6,6 @@ const path = require('path');
 const fs = require('fs');
 const XLSX = require('xlsx');
 
-
 const app = express();
 app.set('trust proxy', 1);
 const PORT = 3000;
@@ -112,6 +111,7 @@ db.serialize(() => {
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT UNIQUE,
     password TEXT,
+    plain_password TEXT,
     role TEXT,
     full_name TEXT,
     designation TEXT,
@@ -119,6 +119,11 @@ db.serialize(() => {
     mobile TEXT,
     assigned_project TEXT
   )`);
+
+  // Ensure plain_password column exists even if old cgwb_data.db was created earlier
+  db.run(`ALTER TABLE users ADD COLUMN plain_password TEXT`, (err) => {
+    // Ignore duplicate column error if already exists
+  });
 
   db.run(`CREATE TABLE IF NOT EXISTS wells (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -156,8 +161,8 @@ db.serialize(() => {
 
   const adminHash = bcrypt.hashSync('admin123', 10);
   db.run(
-    `INSERT OR IGNORE INTO users (username, password, role, full_name, designation, email, mobile, assigned_project) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    ['admin', adminHash, 'admin', 'Main Administrator', 'Admin - CGWB', 'admin@cgwb.gov.in', '9999999999', 'ALL']
+    `INSERT OR IGNORE INTO users (username, password, plain_password, role, full_name, designation, email, mobile, assigned_project) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ['admin', adminHash, 'admin123', 'admin', 'Main Administrator', 'Admin - CGWB', 'admin@cgwb.gov.in', '9999999999', 'ALL']
   );
 });
 
@@ -237,11 +242,14 @@ app.post('/api/create-user', checkAuth('admin'), (req, res) => {
   const { username, password, full_name, designation, email, mobile, assigned_project } = req.body;
   const hash = bcrypt.hashSync(password, 10);
   db.run(
-    `INSERT INTO users (username, password, role, full_name, designation, email, mobile, assigned_project) VALUES (?, ?, 'user', ?, ?, ?, ?, ?)`,
-    [username, hash, full_name, designation, email, mobile, assigned_project],
+    `INSERT INTO users (username, password, plain_password, role, full_name, designation, email, mobile, assigned_project) VALUES (?, ?, ?, 'user', ?, ?, ?, ?, ?)`,
+    [username, hash, password, full_name, designation, email, mobile, assigned_project],
     function (err) {
       if (err) return res.json({ success: false, message: 'Username already exists!' });
-      res.json({ success: true, message: 'New User Profile created with assigned project!' });
+      res.json({
+        success: true,
+        message: `New User Created! Username: ${username} | Password: ${password}`
+      });
     }
   );
 });
@@ -264,9 +272,13 @@ app.post('/api/update-user-project', checkAuth('admin'), (req, res) => {
 });
 
 app.get('/api/users', checkAuth('admin'), (req, res) => {
-  db.all(`SELECT id, username, full_name, designation, email, mobile, role, assigned_project FROM users WHERE role = 'user' ORDER BY id DESC`, [], (err, rows) => {
-    res.json(rows || []);
-  });
+  db.all(
+    `SELECT id, username, plain_password, full_name, designation, email, mobile, role, assigned_project FROM users WHERE role = 'user' ORDER BY id DESC`,
+    [],
+    (err, rows) => {
+      res.json(rows || []);
+    }
+  );
 });
 
 // Helper: Check if Well ID already exists anywhere across all projects & meta sheets
