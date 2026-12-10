@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>CGWB - Admin Dashboard</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+  <nav class="navbar navbar-dark bg-dark px-4">
+    <span class="navbar-brand fw-bold">Central Ground Water Board - Admin Control Panel</span>
+    <a href="/logout" class="btn btn-outline-light btn-sm">Logout</a>
+  </nav>
+
+  <div class="container mt-4 mb-5">
+    <!-- Project Well Counts Summary -->
+    <div class="row g-3 mb-4 text-center">
+      <div class="col-md-2 col-6">
+        <div class="card shadow-sm p-3 border-top border-primary border-3">
+          <div class="small text-muted fw-bold">PIB Wells</div>
+          <h4 class="fw-bold text-primary mb-0" id="count_PIB">0</h4>
+        </div>
+      </div>
+      <div class="col-md-2 col-6">
+        <div class="card shadow-sm p-3 border-top border-success border-3">
+          <div class="small text-muted fw-bold">NHP Wells</div>
+          <h4 class="fw-bold text-success mb-0" id="count_NHP">0</h4>
+        </div>
+      </div>
+      <div class="col-md-3 col-6">
+        <div class="card shadow-sm p-3 border-top border-warning border-3">
+          <div class="small text-muted fw-bold">Ground Water Monitoring</div>
+          <h4 class="fw-bold text-warning mb-0" id="count_GWMR">0</h4>
+        </div>
+      </div>
+      <div class="col-md-2 col-6">
+        <div class="card shadow-sm p-3 border-top border-3" style="border-top-color:#6f42c1!important;">
+          <div class="small text-muted fw-bold">NAQUIM Wells</div>
+          <h4 class="fw-bold mb-0" style="color:#6f42c1;" id="count_NAQUIM">0</h4>
+        </div>
+      </div>
+      <div class="col-md-3 col-12">
+        <div class="card shadow-sm p-3 border-top border-dark border-3">
+          <div class="small text-muted fw-bold">Total Wells Across Projects</div>
+          <h4 class="fw-bold text-dark mb-0" id="count_TOTAL">0</h4>
+        </div>
+      </div>
+    </div>
+
+    <div id="adminAlert" class="alert d-none fw-bold"></div>
+
+    <!-- Section 1: Create Well ID (Admin Only) -->
+    <div class="card shadow-sm p-4 mb-4">
+      <h5 class="fw-bold text-primary mb-3">Create New Well ID (Admin Only — Auto-Adds to Selected Project)</h5>
+      <form id="createWellForm" class="row g-3">
+        <div class="col-md-3">
+          <label class="form-label small fw-bold">Select Project *</label>
+          <select id="w_project" class="form-select" required>
+            <option value="PIB">PIB</option>
+            <option value="NHP">NHP</option>
+            <option value="GWMR">Ground Water Monitoring</option>
+            <option value="NAQUIM">NAQUIM</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-bold">Well ID *</label>
+          <input type="text" id="w_well_id" class="form-control" placeholder="e.g. W201859075565999" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-bold">District *</label>
+          <input type="text" id="w_district" class="form-control" placeholder="Enter District" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-bold">Taluka / Block *</label>
+          <input type="text" id="w_taluka" class="form-control" placeholder="Enter Taluka" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-bold">Village *</label>
+          <input type="text" id="w_village" class="form-control" placeholder="Enter Village" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-bold">Well Type</label>
+          <input type="text" id="w_well_type" class="form-control" value="Bore Well">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-bold">Latitude (Northing) *</label>
+          <input type="text" id="w_lat" class="form-control" placeholder="e.g. 21.145800" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-bold">Longitude (Easting) *</label>
+          <input type="text" id="w_lon" class="form-control" placeholder="e.g. 79.088200" required>
+        </div>
+        <div class="col-12">
+          <button type="submit" class="btn btn-primary fw-bold px-4">Create & Add Well to Project</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Section 2: Download Excel Data for All 4 Projects -->
+    <div class="card shadow-sm p-4 mb-4">
+      <h5 class="fw-bold text-success mb-3">Download Excel Reports (All 4 Projects)</h5>
+      <div class="row g-2 align-items-end mb-3">
+        <div class="col-md-3">
+          <label class="form-label small fw-bold">From Date (Optional)</label>
+          <input type="date" id="exp_from" class="form-control">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-bold">To Date (Optional)</label>
+          <input type="date" id="exp_to" class="form-control">
+        </div>
+        <div class="col-md-6">
+          <button type="button" class="btn btn-dark fw-bold me-1 mb-1" onclick="downloadExcel('ALL')">Download All Projects</button>
+        </div>
+      </div>
+      <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-outline-primary fw-bold" onclick="downloadExcel('PIB')">Download PIB Excel</button>
+        <button type="button" class="btn btn-outline-success fw-bold" onclick="downloadExcel('NHP')">Download NHP Excel</button>
+        <button type="button" class="btn btn-outline-warning text-dark fw-bold" onclick="downloadExcel('GWMR')">Download Ground Water Monitoring Excel</button>
+        <button type="button" class="btn btn-outline-secondary fw-bold" onclick="downloadExcel('NAQUIM')">Download NAQUIM Excel</button>
+      </div>
+    </div>
+
+    <!-- Section 3: Create User & Change User Assigned Project -->
+    <div class="card shadow-sm p-4 mb-4">
+      <h5 class="fw-bold text-dark mb-3">Create New Field User</h5>
+      <form id="createUserForm" class="row g-3 mb-4">
+        <div class="col-md-3">
+          <label class="form-label small fw-bold">Username *</label>
+          <input type="text" id="u_username" class="form-control" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-bold">Password *</label>
+          <input type="password" id="u_password" class="form-control" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-bold">Full Name *</label>
+          <input type="text" id="u_fullname" class="form-control" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-bold">Assigned Project *</label>
+          <select id="u_project" class="form-select" required>
+            <option value="PIB">PIB</option>
+            <option value="NHP">NHP</option>
+            <option value="GWMR">Ground Water Monitoring</option>
+            <option value="NAQUIM">NAQUIM</option>
+            <option value="ALL">ALL Projects</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-bold">Designation</label>
+          <input type="text" id="u_designation" class="form-control" value="Field Officer">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-bold">Email</label>
+          <input type="email" id="u_email" class="form-control">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-bold">Mobile</label>
+          <input type="text" id="u_mobile" class="form-control">
+        </div>
+        <div class="col-12">
+          <button type="submit" class="btn btn-success fw-bold px-4">Create User</button>
+        </div>
+      </form>
+
+      <h6 class="fw-bold text-secondary mb-2">Manage Users & Change Assigned Project</h6>
+      <div class="table-responsive">
+        <table class="table table-bordered table-hover align-middle">
+          <thead class="table-light">
+            <tr>
+              <th>Username</th>
+              <th>Full Name</th>
+              <th>Current Project</th>
+              <th style="width: 300px;">Change Project</th>
+            </tr>
+          </thead>
+          <tbody id="usersTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Section 4: Submitted Field Records -->
+    <div class="card shadow-sm p-4">
+      <h5 class="fw-bold text-dark mb-3">Recent Submitted Field Records</h5>
+      <div class="table-responsive">
+        <table class="table table-bordered table-striped small">
+          <thead class="table-dark">
+            <tr>
+              <th>Project</th>
+              <th>Season</th>
+              <th>District</th>
+              <th>Taluka</th>
+              <th>Village</th>
+              <th>Well ID</th>
+              <th>Water Level</th>
+              <th>EC</th>
+              <th>Temp</th>
+              <th>Submitted By</th>
+              <th>Date/Time</th>
+            </tr>
+          </thead>
+          <tbody id="recordsTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function showAlert(type, text) {
+      const box = document.getElementById('adminAlert');
+      box.className = `alert alert-${type} fw-bold`;
+      box.textContent = text;
+      box.classList.remove('d-none');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function formatProjLabel(p) {
+      return p === 'GWMR' ? 'Ground Water Monitoring' : p;
+    }
+
+    async function loadWellCounts() {
+      const res = await fetch('/api/well-counts');
+      const counts = await res.json();
+      document.getElementById('count_PIB').textContent = counts.PIB || 0;
+      document.getElementById('count_NHP').textContent = counts.NHP || 0;
+      document.getElementById('count_GWMR').textContent = counts.GWMR || 0;
+      document.getElementById('count_NAQUIM').textContent = counts.NAQUIM || 0;
+      document.getElementById('count_TOTAL').textContent = counts.TOTAL || 0;
+    }
+
+    async function loadUsers() {
+      const res = await fetch('/api/users');
+      const users = await res.json();
+      const tbody = document.getElementById('usersTableBody');
+      tbody.innerHTML = users.map(u => {
+        const curr = (u.assigned_project || 'ALL').trim();
+        return `
+          <tr>
+            <td class="fw-bold">${u.username}</td>
+            <td>${u.full_name || '-'}</td>
+            <td><span class="badge bg-info text-dark">${formatProjLabel(curr)}</span></td>
+            <td>
+              <div class="d-flex gap-2">
+                <select id="projSelect_${u.id}" class="form-select form-select-sm">
+                  <option value="PIB" ${curr === 'PIB' ? 'selected' : ''}>PIB</option>
+                  <option value="NHP" ${curr === 'NHP' ? 'selected' : ''}>NHP</option>
+                  <option value="GWMR" ${curr === 'GWMR' ? 'selected' : ''}>Ground Water Monitoring</option>
+                  <option value="NAQUIM" ${curr === 'NAQUIM' ? 'selected' : ''}>NAQUIM</option>
+                  <option value="ALL" ${curr === 'ALL' ? 'selected' : ''}>ALL</option>
+                </select>
+                <button class="btn btn-sm btn-primary fw-bold" onclick="changeUserProject(${u.id})">Save</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function changeUserProject(userId) {
+      const newProj = document.getElementById(`projSelect_${userId}`).value;
+      const res = await fetch('/api/update-user-project', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: userId, assigned_project: newProj })
+      });
+      const data = await res.json();
+      if (data.success) {
+        showAlert('success', data.message);
+        loadUsers();
+      } else {
+        showAlert('danger', data.message);
+      }
+    }
+
+    async function loadRecords() {
+      const res = await fetch('/api/records');
+      const rows = await res.json();
+      const tbody = document.getElementById('recordsTableBody');
+      tbody.innerHTML = rows.slice(0, 50).map(r => `
+        <tr>
+          <td><span class="badge bg-secondary">${formatProjLabel(r.project_name)}</span></td>
+          <td>${r.season || '-'}</td>
+          <td>${r.district || '-'}</td>
+          <td>${r.taluka || '-'}</td>
+          <td>${r.village || '-'}</td>
+          <td class="fw-bold">${r.well_id || '-'}</td>
+          <td>${r.water_level || '-'}</td>
+          <td>${r.ec || '-'}</td>
+          <td>${r.temperature || '-'}</td>
+          <td>${r.submitted_by || '-'}</td>
+          <td>${r.entry_datetime || '-'}</td>
+        </tr>
+      `).join('');
+    }
+
+    function downloadExcel(project) {
+      const from = document.getElementById('exp_from').value;
+      const to = document.getElementById('exp_to').value;
+      const params = new URLSearchParams({ project });
+      if (from) params.append('from', from);
+      if (to) params.append('to', to);
+      window.location.href = `/api/export-excel?${params.toString()}`;
+    }
+
+    document.getElementById('createWellForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        project_name: document.getElementById('w_project').value,
+        well_id: document.getElementById('w_well_id').value,
+        district: document.getElementById('w_district').value,
+        taluka: document.getElementById('w_taluka').value,
+        village: document.getElementById('w_village').value,
+        well_type: document.getElementById('w_well_type').value,
+        latitude: document.getElementById('w_lat').value,
+        longitude: document.getElementById('w_lon').value
+      };
+      const res = await fetch('/api/create-well', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.success) {
+        showAlert('success', data.message);
+        document.getElementById('createWellForm').reset();
+        document.getElementById('w_well_type').value = 'Bore Well';
+        loadWellCounts();
+      } else {
+        showAlert('danger', data.message);
+      }
+    });
+
+    document.getElementById('createUserForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        username: document.getElementById('u_username').value,
+        password: document.getElementById('u_password').value,
+        full_name: document.getElementById('u_fullname').value,
+        assigned_project: document.getElementById('u_project').value,
+        designation: document.getElementById('u_designation').value,
+        email: document.getElementById('u_email').value,
+        mobile: document.getElementById('u_mobile').value
+      };
+      const res = await fetch('/api/create-user', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.success) {
+        showAlert('success', data.message);
+        document.getElementById('createUserForm').reset();
+        loadUsers();
+      } else {
+        showAlert('danger', data.message);
+      }
+    });
+
+    loadWellCounts();
+    loadUsers();
+    loadRecords();
+  </script>
+</body>
+</html>
