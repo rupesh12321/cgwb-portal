@@ -129,7 +129,7 @@
         </div>
         <div class="col-md-3">
           <label class="form-label small fw-bold">Password *</label>
-          <input type="password" id="u_password" class="form-control" required>
+          <input type="text" id="u_password" class="form-control" required>
         </div>
         <div class="col-md-3">
           <label class="form-label small fw-bold">Full Name *</label>
@@ -168,6 +168,7 @@
           <thead class="table-light">
             <tr>
               <th>Username</th>
+              <th>Password</th>
               <th>Full Name</th>
               <th>Current Project</th>
               <th style="width: 300px;">Change Project</th>
@@ -217,6 +218,15 @@
       return p === 'GWMR' ? 'Ground Water Monitoring' : p;
     }
 
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
     async function loadWellCounts() {
       const res = await fetch('/api/well-counts');
       const counts = await res.json();
@@ -233,10 +243,15 @@
       const tbody = document.getElementById('usersTableBody');
       tbody.innerHTML = users.map(u => {
         const curr = (u.assigned_project || 'ALL').trim();
+        const pwdDisplay = u.plain_password
+          ? `<code class="text-danger fw-bold">${escapeHtml(u.plain_password)}</code>`
+          : `<span class="text-muted small">Old user (not saved)</span>`;
+
         return `
           <tr>
-            <td class="fw-bold">${u.username}</td>
-            <td>${u.full_name || '-'}</td>
+            <td class="fw-bold">${escapeHtml(u.username)}</td>
+            <td>${pwdDisplay}</td>
+            <td>${escapeHtml(u.full_name || '-')}</td>
             <td><span class="badge bg-info text-dark">${formatProjLabel(curr)}</span></td>
             <td>
               <div class="d-flex gap-2">
@@ -278,16 +293,16 @@
       tbody.innerHTML = rows.slice(0, 50).map(r => `
         <tr>
           <td><span class="badge bg-secondary">${formatProjLabel(r.project_name)}</span></td>
-          <td>${r.season || '-'}</td>
-          <td>${r.district || '-'}</td>
-          <td>${r.taluka || '-'}</td>
-          <td>${r.village || '-'}</td>
-          <td class="fw-bold">${r.well_id || '-'}</td>
-          <td>${r.water_level || '-'}</td>
-          <td>${r.ec || '-'}</td>
-          <td>${r.temperature || '-'}</td>
-          <td>${r.submitted_by || '-'}</td>
-          <td>${r.entry_datetime || '-'}</td>
+          <td>${escapeHtml(r.season || '-')}</td>
+          <td>${escapeHtml(r.district || '-')}</td>
+          <td>${escapeHtml(r.taluka || '-')}</td>
+          <td>${escapeHtml(r.village || '-')}</td>
+          <td class="fw-bold">${escapeHtml(r.well_id || '-')}</td>
+          <td>${escapeHtml(r.water_level || '-')}</td>
+          <td>${escapeHtml(r.ec || '-')}</td>
+          <td>${escapeHtml(r.temperature || '-')}</td>
+          <td>${escapeHtml(r.submitted_by || '-')}</td>
+          <td>${escapeHtml(r.entry_datetime || '-')}</td>
         </tr>
       `).join('');
     }
