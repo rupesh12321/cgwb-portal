@@ -1,0 +1,15 @@
+{
+  "name": "CGWB Field Portal",
+  "short_name": "CGWB App",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#062b52",
+  "theme_color": "#0369a1",
+  "icons": [
+    {
+      "src": "/CGWB.logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}
