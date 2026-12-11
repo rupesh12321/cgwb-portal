@@ -237,6 +237,82 @@
       box-shadow: 0 0 0 0.2rem rgba(2, 132, 199, 0.18);
     }
 
+    /* Center Logo + Round Spinner Loader */
+    .cgwb-loader-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(6, 43, 82, 0.74);
+      backdrop-filter: blur(6px);
+      transition: opacity 0.25s ease, visibility 0.25s ease;
+    }
+
+    .cgwb-loader-backdrop.is-hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .cgwb-loader-box {
+      position: relative;
+      width: 140px;
+      height: 140px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .cgwb-spinner-ring {
+      position: absolute;
+      width: 102px;
+      height: 102px;
+      border-radius: 50%;
+      border: 4px solid rgba(186, 230, 253, 0.25);
+      border-top-color: #38bdf8;
+      border-right-color: #ffffff;
+      animation: cgwbSpin 0.9s linear infinite;
+    }
+
+    .cgwb-loader-logo {
+      position: relative;
+      z-index: 2;
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      object-fit: contain;
+      background: #ffffff;
+      padding: 5px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      color: #0369a1;
+      font-size: 13px;
+    }
+
+    .cgwb-loader-text {
+      position: relative;
+      z-index: 2;
+      margin-top: 24px;
+      color: #f0f9ff;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      white-space: nowrap;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+    }
+
+    @keyframes cgwbSpin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
     @media (min-width: 768px) {
       .navbar-brand {
         font-size: 1.15rem;
@@ -257,6 +333,19 @@
   </style>
 </head>
 <body>
+  <div id="cgwbCenterLoader" class="cgwb-loader-backdrop" aria-live="polite">
+    <div class="cgwb-loader-box">
+      <div class="cgwb-spinner-ring"></div>
+      <img
+        src="/CGWB.logo.jpg"
+        alt="CGWB"
+        class="cgwb-loader-logo"
+        onerror="this.outerHTML='<div class=&quot;cgwb-loader-logo&quot;>CGWB</div>'"
+      />
+      <div id="cgwbLoaderText" class="cgwb-loader-text">Loading CGWB Portal...</div>
+    </div>
+  </div>
+
   <nav class="navbar navbar-dark app-navbar px-3 px-md-4 py-2 sticky-top">
     <div class="d-flex justify-content-between align-items-center w-100 gap-2">
       <div class="d-flex align-items-center gap-2">
@@ -538,6 +627,18 @@
     let loggedInUserProject = 'ALL';
     let isSyncingQueue = false;
 
+    function showLoader(message = 'Processing...') {
+      const el = document.getElementById('cgwbCenterLoader');
+      const txt = document.getElementById('cgwbLoaderText');
+      if (txt) txt.textContent = message;
+      if (el) el.classList.remove('is-hidden');
+    }
+
+    function hideLoader() {
+      const el = document.getElementById('cgwbCenterLoader');
+      if (el) el.classList.add('is-hidden');
+    }
+
     function escapeHtml(str) {
       return String(str ?? '')
         .replace(/&/g, '&amp;')
@@ -682,88 +783,97 @@
       }
 
       isSyncingQueue = true;
+      if (showManualFeedback) {
+        showLoader('Syncing offline data...');
+      }
+
       let syncedWells = 0;
       let syncedRecords = 0;
 
-      for (const wItem of wellQueue) {
-        if (wItem.status === 'synced') continue;
-        try {
-          const res = await fetch('/api/create-well', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(wItem.payload)
-          });
-          if (!res.ok) {
-            wItem.lastError = `Server status ${res.status}`;
-            continue;
+      try {
+        for (const wItem of wellQueue) {
+          if (wItem.status === 'synced') continue;
+          try {
+            const res = await fetch('/api/create-well', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(wItem.payload)
+            });
+            if (!res.ok) {
+              wItem.lastError = `Server status ${res.status}`;
+              continue;
+            }
+            const data = await res.json();
+            if (data.success) {
+              wItem.status = 'synced';
+              wItem.lastError = '';
+              syncedWells += 1;
+            } else {
+              wItem.lastError = data.message || 'Well sync rejected';
+            }
+          } catch (err) {
+            wItem.lastError = 'Network interrupted';
+            break;
           }
-          const data = await res.json();
-          if (data.success) {
-            wItem.status = 'synced';
-            wItem.lastError = '';
-            syncedWells += 1;
-          } else {
-            wItem.lastError = data.message || 'Well sync rejected';
-          }
-        } catch (err) {
-          wItem.lastError = 'Network interrupted';
-          break;
         }
-      }
 
-      for (const rItem of recordQueue) {
-        if (rItem.status === 'synced') continue;
-        try {
-          const res = await fetch('/api/submit-record', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(rItem.payload)
-          });
-          if (!res.ok) {
-            rItem.lastError = `Server status ${res.status}`;
-            continue;
+        for (const rItem of recordQueue) {
+          if (rItem.status === 'synced') continue;
+          try {
+            const res = await fetch('/api/submit-record', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(rItem.payload)
+            });
+            if (!res.ok) {
+              rItem.lastError = `Server status ${res.status}`;
+              continue;
+            }
+            const data = await res.json();
+            if (data.success) {
+              rItem.status = 'synced';
+              rItem.lastError = '';
+              syncedRecords += 1;
+            } else {
+              rItem.lastError = data.message || 'Server rejected';
+            }
+          } catch (err) {
+            rItem.lastError = 'Network interrupted';
+            break;
           }
-          const data = await res.json();
-          if (data.success) {
-            rItem.status = 'synced';
-            rItem.lastError = '';
-            syncedRecords += 1;
-          } else {
-            rItem.lastError = data.message || 'Server rejected';
+        }
+
+        saveOfflineWellsQueue([
+          ...wellQueue.filter(i => i.status === 'synced').slice(-20),
+          ...wellQueue.filter(i => i.status !== 'synced')
+        ]);
+
+        saveOfflineQueue([
+          ...recordQueue.filter(i => i.status === 'synced').slice(-20),
+          ...recordQueue.filter(i => i.status !== 'synced')
+        ]);
+
+        const totalSynced = syncedWells + syncedRecords;
+        if (totalSynced > 0) {
+          syncBox.className = 'alert alert-success py-2 px-3 small fw-bold mb-2';
+          syncBox.textContent = `${totalSynced} offline item(s) synced automatically to Google Sheets!`;
+          syncBox.classList.remove('d-none');
+
+          const activeProj = document.getElementById('project_name').value;
+          const currentWellSel = document.getElementById('well_id').value;
+          if (!document.getElementById('formSection').classList.contains('d-none') && activeProj) {
+            await loadWellsForProject(activeProj, currentWellSel);
           }
-        } catch (err) {
-          rItem.lastError = 'Network interrupted';
-          break;
+        } else if (showManualFeedback) {
+          syncBox.className = 'alert alert-warning py-2 px-3 small fw-bold mb-2';
+          syncBox.textContent = 'Could not complete sync. Please check your network connection or login session.';
+          syncBox.classList.remove('d-none');
         }
-      }
-
-      saveOfflineWellsQueue([
-        ...wellQueue.filter(i => i.status === 'synced').slice(-20),
-        ...wellQueue.filter(i => i.status !== 'synced')
-      ]);
-
-      saveOfflineQueue([
-        ...recordQueue.filter(i => i.status === 'synced').slice(-20),
-        ...recordQueue.filter(i => i.status !== 'synced')
-      ]);
-
-      isSyncingQueue = false;
-
-      const totalSynced = syncedWells + syncedRecords;
-      if (totalSynced > 0) {
-        syncBox.className = 'alert alert-success py-2 px-3 small fw-bold mb-2';
-        syncBox.textContent = `${totalSynced} offline item(s) synced automatically to Google Sheets!`;
-        syncBox.classList.remove('d-none');
-
-        const activeProj = document.getElementById('project_name').value;
-        const currentWellSel = document.getElementById('well_id').value;
-        if (!document.getElementById('formSection').classList.contains('d-none') && activeProj) {
-          await loadWellsForProject(activeProj, currentWellSel);
+      } finally {
+        isSyncingQueue = false;
+        if (showManualFeedback) {
+          hideLoader();
         }
-      } else if (showManualFeedback) {
-        syncBox.className = 'alert alert-warning py-2 px-3 small fw-bold mb-2';
-        syncBox.textContent = 'Could not complete sync. Please check your network connection or login session.';
-        syncBox.classList.remove('d-none');
       }
     }
 
@@ -977,6 +1087,7 @@
     async function loadWellsForProject(proj, autoSelectWellId = '') {
       const badge = document.getElementById('metaCountBadge');
       badge.textContent = 'Loading...';
+      showLoader('Loading project wells...');
 
       const pendingWellsForProj = getOfflineWellsQueue()
         .filter(item => item.status !== 'synced' && item.payload && item.payload.project_name === proj)
@@ -1011,6 +1122,8 @@
         }
         badge.className = 'badge bg-warning text-dark';
         badge.textContent = 'Offline - No Cache Available';
+      } finally {
+        hideLoader();
       }
     }
 
@@ -1197,6 +1310,7 @@
     document.getElementById('userCreateWellForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const alertBox = document.getElementById('userWellAlert');
+      showLoader('Saving Well ID...');
 
       const payload = {
         project_name: document.getElementById('uw_project').value.trim(),
@@ -1209,27 +1323,27 @@
         longitude: document.getElementById('uw_lon').value.trim()
       };
 
-      if (!navigator.onLine) {
-        saveWellOffline(payload, 'Saved offline (No internet)');
-        alertBox.className = 'alert alert-warning fw-bold';
-        alertBox.textContent = `Offline mode: Well "${payload.well_id}" saved locally! It will appear in the dropdown immediately and sync automatically to Google Sheets when online.`;
-        alertBox.classList.remove('d-none');
-
-        document.getElementById('userCreateWellForm').reset();
-        document.getElementById('uw_well_type').value = 'Bore Well';
-        configureUserWellProjectSelect();
-        if (loggedInUserProject === 'ALL') {
-          document.getElementById('uw_project').value = payload.project_name;
-        }
-
-        const activeFormProj = document.getElementById('project_name').value;
-        if (!document.getElementById('formSection').classList.contains('d-none') && activeFormProj === payload.project_name) {
-          await loadWellsForProject(payload.project_name, payload.well_id);
-        }
-        return;
-      }
-
       try {
+        if (!navigator.onLine) {
+          saveWellOffline(payload, 'Saved offline (No internet)');
+          alertBox.className = 'alert alert-warning fw-bold';
+          alertBox.textContent = `Offline mode: Well "${payload.well_id}" saved locally! It will appear in the dropdown immediately and sync automatically to Google Sheets when online.`;
+          alertBox.classList.remove('d-none');
+
+          document.getElementById('userCreateWellForm').reset();
+          document.getElementById('uw_well_type').value = 'Bore Well';
+          configureUserWellProjectSelect();
+          if (loggedInUserProject === 'ALL') {
+            document.getElementById('uw_project').value = payload.project_name;
+          }
+
+          const activeFormProj = document.getElementById('project_name').value;
+          if (!document.getElementById('formSection').classList.contains('d-none') && activeFormProj === payload.project_name) {
+            await loadWellsForProject(payload.project_name, payload.well_id);
+          }
+          return;
+        }
+
         const res = await fetch('/api/create-well', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1266,6 +1380,8 @@
         alertBox.className = 'alert alert-warning fw-bold';
         alertBox.textContent = `Network unavailable: Well "${payload.well_id}" saved offline! It will sync automatically once connected.`;
         alertBox.classList.remove('d-none');
+      } finally {
+        hideLoader();
       }
     });
 
@@ -1300,6 +1416,8 @@
         return;
       }
 
+      showLoader('Submitting field data...');
+
       const payload = {
         project_name: document.getElementById('project_name').value,
         season: document.getElementById('season').value,
@@ -1319,19 +1437,19 @@
         remarks: document.getElementById('remarks').value
       };
 
-      if (!navigator.onLine) {
-        savePayloadOffline(payload, 'Saved offline (No internet)');
-        msgBox.className = 'alert alert-success fw-bold';
-        msgBox.textContent = 'Data Submitted! Saved offline and will sync automatically to Google Sheets when internet is available.';
-        msgBox.classList.remove('d-none');
-        document.getElementById('recordForm').reset();
-        document.getElementById('project_name').value = payload.project_name;
-        setCurrentDateTime();
-        fetchGPS();
-        return;
-      }
-
       try {
+        if (!navigator.onLine) {
+          savePayloadOffline(payload, 'Saved offline (No internet)');
+          msgBox.className = 'alert alert-success fw-bold';
+          msgBox.textContent = 'Data Submitted! Saved offline and will sync automatically to Google Sheets when internet is available.';
+          msgBox.classList.remove('d-none');
+          document.getElementById('recordForm').reset();
+          document.getElementById('project_name').value = payload.project_name;
+          setCurrentDateTime();
+          fetchGPS();
+          return;
+        }
+
         const res = await fetch('/api/submit-record', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1361,6 +1479,8 @@
         document.getElementById('project_name').value = payload.project_name;
         setCurrentDateTime();
         fetchGPS();
+      } finally {
+        hideLoader();
       }
     });
 
@@ -1373,10 +1493,19 @@
       updateNetworkBadge();
     });
 
-    updateNetworkBadge();
-    renderOfflineQueue();
-    loadProfile();
-    syncOfflineQueue(false);
+    async function initUserDashboard() {
+      showLoader('Loading Field Data Portal...');
+      try {
+        updateNetworkBadge();
+        renderOfflineQueue();
+        await loadProfile();
+        await syncOfflineQueue(false);
+      } finally {
+        hideLoader();
+      }
+    }
+
+    initUserDashboard();
   </script>
 </body>
 </html>
