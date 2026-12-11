@@ -345,6 +345,7 @@
 
     const OFFLINE_USERS_KEY = 'cgwb_offline_users_v1';
     const OFFLINE_SESSION_KEY = 'cgwb_offline_session_v1';
+    const PROFILE_CACHE_KEY = 'cgwb_profile_cache_v1';
 
     function updateNetBadge() {
       const badge = document.getElementById('netStatusBadge');
@@ -386,11 +387,13 @@
       const cleanUser = username.trim().toLowerCase();
       const hash = await hashCredential(cleanUser, password);
       const users = getSavedOfflineUsers();
+      const extractedProfile = extraData.user || (extraData.username ? extraData : null);
+
       users[cleanUser] = {
         username: username.trim(),
         hash,
         role: role || 'user',
-        userData: extraData.user || extraData || null,
+        userData: extractedProfile,
         updatedAt: Date.now()
       };
       localStorage.setItem(OFFLINE_USERS_KEY, JSON.stringify(users));
@@ -399,11 +402,14 @@
         JSON.stringify({
           username: username.trim(),
           role: role || 'user',
-          userData: extraData.user || extraData || null,
+          userData: extractedProfile,
           loginAt: Date.now(),
           offlineAuth: false
         })
       );
+      if (extractedProfile && typeof extractedProfile === 'object') {
+        localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(extractedProfile));
+      }
     }
 
     async function tryOfflineLogin(username, password) {
@@ -413,7 +419,7 @@
       if (!record) {
         return {
           ok: false,
-          message: 'Offline login ke liye is account se pehle ek baar online login zaroori hai.'
+          message: 'Offline login requires at least one prior online login on this device for this account.'
         };
       }
       const inputHash = await hashCredential(cleanUser, password);
@@ -433,6 +439,9 @@
           offlineAuth: true
         })
       );
+      if (record.userData && typeof record.userData === 'object') {
+        localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(record.userData));
+      }
       return {
         ok: true,
         role: record.role || 'user'
