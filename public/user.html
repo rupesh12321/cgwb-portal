@@ -3,269 +3,502 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#0d6efd">
+  <meta name="theme-color" content="#062b52">
   <link rel="manifest" href="/manifest.json">
   <title>CGWB - User Dashboard</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <style>
+    :root {
+      --bg-page: #eef4fa;
+      --navy-dark: #062b52;
+      --navy-mid: #0a4a82;
+      --sky-accent: #0284c7;
+    }
+
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: linear-gradient(180deg, #e4eef9 0%, #f4f8fc 45%, #eef4fa 100%);
+      min-height: 100vh;
+      color: #0f172a;
     }
+
+    /* App Top Bar */
+    .app-navbar {
+      background: linear-gradient(135deg, #052649 0%, #0a4a82 55%, #0284c7 100%);
+      box-shadow: 0 4px 18px rgba(5, 38, 73, 0.25);
+      border-bottom: 3px solid #38bdf8;
+    }
+
     .navbar-brand {
-      font-size: 0.95rem;
+      font-size: 0.96rem;
       white-space: normal;
-      line-height: 1.3;
+      line-height: 1.25;
+      letter-spacing: 0.2px;
     }
+
+    .btn-logout {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      color: #fff;
+      border-radius: 10px;
+      font-weight: 600;
+      padding: 6px 14px;
+      backdrop-filter: blur(6px);
+    }
+
+    .btn-logout:hover {
+      background: rgba(255, 255, 255, 0.25);
+      color: #fff;
+    }
+
+    /* Profile Hero Card */
+    .profile-hero {
+      background: linear-gradient(135deg, #073763 0%, #0b5394 60%, #0284c7 100%);
+      color: #ffffff;
+      border-radius: 18px;
+      box-shadow: 0 12px 28px rgba(7, 55, 99, 0.22);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .profile-hero::after {
+      content: "";
+      position: absolute;
+      right: -30px;
+      top: -30px;
+      width: 140px;
+      height: 140px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.08);
+      pointer-events: none;
+    }
+
+    .avatar-circle {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.18);
+      border: 1.5px solid rgba(255, 255, 255, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.35rem;
+      font-weight: 800;
+      color: #fff;
+      flex-shrink: 0;
+    }
+
+    .profile-pill {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 10px;
+      padding: 5px 10px;
+      font-size: 0.8rem;
+      color: #e0f2fe;
+    }
+
+    .section-heading {
+      font-size: 0.95rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: #0c4a6e;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-heading::before {
+      content: "";
+      width: 5px;
+      height: 18px;
+      border-radius: 4px;
+      background: linear-gradient(180deg, #0284c7, #062b52);
+      display: inline-block;
+    }
+
+    /* Vibrant Project Cards */
     .project-card {
       cursor: pointer;
-      transition: transform 0.2s, box-shadow 0.2s;
-      border-top: 4px solid #0d6efd;
+      border: none;
+      border-radius: 18px;
+      transition: transform 0.18s ease, box-shadow 0.2s ease;
+      position: relative;
+      overflow: hidden;
     }
+
     .project-card:hover {
-      transform: translateY(-5px);
-      box-shadow: 0 8px 20px rgba(0,0,0,0.12);
+      transform: translateY(-4px);
     }
+
+    .project-card:active {
+      transform: scale(0.98);
+    }
+
+    .proj-icon-badge {
+      width: 46px;
+      height: 46px;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 10px;
+      font-weight: 800;
+      font-size: 1.1rem;
+      color: #fff;
+    }
+
+    .card-pib {
+      background: linear-gradient(155deg, #ffffff 0%, #e0f2fe 100%);
+      border: 1.5px solid #7dd3fc;
+      box-shadow: 0 8px 20px rgba(2, 132, 199, 0.14);
+    }
+    .card-pib .proj-icon-badge {
+      background: linear-gradient(135deg, #0369a1, #0ea5e9);
+      box-shadow: 0 6px 14px rgba(14, 165, 233, 0.35);
+    }
+    .card-pib .btn-card {
+      background: #0284c7;
+      color: #fff;
+      border: none;
+    }
+
+    .card-nhp {
+      background: linear-gradient(155deg, #ffffff 0%, #dcfce7 100%);
+      border: 1.5px solid #86efac;
+      box-shadow: 0 8px 20px rgba(22, 163, 74, 0.14);
+    }
+    .card-nhp .proj-icon-badge {
+      background: linear-gradient(135deg, #15803d, #22c55e);
+      box-shadow: 0 6px 14px rgba(34, 197, 94, 0.35);
+    }
+    .card-nhp .btn-card {
+      background: #16a34a;
+      color: #fff;
+      border: none;
+    }
+
+    .card-gwmr {
+      background: linear-gradient(155deg, #ffffff 0%, #fef3c7 100%);
+      border: 1.5px solid #fcd34d;
+      box-shadow: 0 8px 20px rgba(217, 119, 6, 0.15);
+    }
+    .card-gwmr .proj-icon-badge {
+      background: linear-gradient(135deg, #b45309, #f59e0b);
+      box-shadow: 0 6px 14px rgba(245, 158, 11, 0.35);
+    }
+    .card-gwmr .btn-card {
+      background: #d97706;
+      color: #fff;
+      border: none;
+    }
+
+    .card-naquim {
+      background: linear-gradient(155deg, #ffffff 0%, #f3e8ff 100%);
+      border: 1.5px solid #d8b4fe;
+      box-shadow: 0 8px 20px rgba(126, 34, 206, 0.14);
+    }
+    .card-naquim .proj-icon-badge {
+      background: linear-gradient(135deg, #6b21a8, #a855f7);
+      box-shadow: 0 6px 14px rgba(168, 85, 247, 0.35);
+    }
+    .card-naquim .btn-card {
+      background: #7e22ce;
+      color: #fff;
+      border: none;
+    }
+
+    .btn-card {
+      border-radius: 10px;
+      font-weight: 700;
+      padding: 7px 12px;
+      font-size: 0.82rem;
+    }
+
+    /* Modern Section Cards */
+    .app-section-card {
+      background: #ffffff;
+      border: 1px solid #dbeafe;
+      border-radius: 18px;
+      box-shadow: 0 10px 26px rgba(15, 23, 42, 0.06);
+    }
+
+    .card-header-strip {
+      background: linear-gradient(90deg, #eff6ff 0%, #f8fafc 100%);
+      border-bottom: 1px solid #dbeafe;
+      border-radius: 18px 18px 0 0;
+      padding: 14px 18px;
+    }
+
+    .form-control, .form-select {
+      border-radius: 11px;
+      border: 1.5px solid #cbd5e1;
+      padding: 9px 12px;
+    }
+
+    .form-control:focus, .form-select:focus {
+      border-color: #0284c7;
+      box-shadow: 0 0 0 0.2rem rgba(2, 132, 199, 0.18);
+    }
+
     @media (min-width: 768px) {
       .navbar-brand {
         font-size: 1.15rem;
       }
     }
+
     @media (max-width: 767.98px) {
       .form-control, .form-select {
         font-size: 16px;
-        min-height: 44px;
+        min-height: 45px;
       }
       .btn-mobile-full {
         width: 100%;
+        border-radius: 12px;
+        min-height: 46px;
       }
     }
   </style>
 </head>
-<body class="bg-light">
-  <nav class="navbar navbar-dark bg-primary px-3 px-md-4 py-2">
+<body>
+  <nav class="navbar navbar-dark app-navbar px-3 px-md-4 py-2 sticky-top">
     <div class="d-flex justify-content-between align-items-center w-100 gap-2">
-      <span class="navbar-brand fw-bold mb-0">Central Ground Water Board - User Portal</span>
-      <a href="/logout" class="btn btn-outline-light btn-sm flex-shrink-0">Logout</a>
+      <div class="d-flex align-items-center gap-2">
+        <img src="/CGWB.logo.jpg" alt="CGWB" onerror="this.style.display='none'" style="width:34px;height:34px;border-radius:50%;background:#fff;padding:2px;object-fit:contain;">
+        <span class="navbar-brand fw-bold mb-0">Central Ground Water Board<br><small style="font-size:0.74rem;opacity:0.88;font-weight:500;">Field Data Portal</small></span>
+      </div>
+      <a href="/logout" class="btn btn-logout btn-sm flex-shrink-0">Logout</a>
     </div>
   </nav>
 
   <div class="container mt-3 mt-md-4 mb-5 px-3">
-    <!-- User Profile Card -->
-    <div class="card shadow-sm p-3 p-md-4 mb-4 border-0">
-      <div class="row align-items-center">
-        <div class="col-12">
-          <h4 class="mb-1 text-dark fw-bold" id="prof_name">Loading...</h4>
-          <span class="badge bg-info text-dark fs-6 mb-2" id="prof_designation">Designation</span>
-          <div class="text-muted mt-1 d-flex flex-column flex-md-row flex-wrap gap-1 gap-md-4 small">
-            <span><strong>Email:</strong> <span id="prof_email">-</span></span>
-            <span><strong>Mobile:</strong> <span id="prof_mobile">-</span></span>
-            <span><strong>Assigned Project:</strong> <span id="prof_project" class="badge bg-success"></span></span>
-          </div>
+    <!-- User Profile Hero Card -->
+    <div class="profile-hero p-3 p-md-4 mb-4">
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <div class="avatar-circle" id="prof_avatar">U</div>
+        <div>
+          <h4 class="mb-1 text-white fw-bold" id="prof_name">Loading...</h4>
+          <span class="badge bg-warning text-dark fw-bold px-2 py-1" id="prof_designation">Designation</span>
         </div>
+      </div>
+      <div class="d-flex flex-wrap gap-2">
+        <span class="profile-pill"><strong>Email:</strong> <span id="prof_email">-</span></span>
+        <span class="profile-pill"><strong>Mobile:</strong> <span id="prof_mobile">-</span></span>
+        <span class="profile-pill"><strong>Project:</strong> <span id="prof_project" class="fw-bold text-warning"></span></span>
       </div>
     </div>
 
     <!-- Assigned Project Cards Container -->
-    <h5 class="mb-3 fw-bold text-secondary">Assigned Project</h5>
+    <div class="section-heading mb-3">Assigned Project</div>
     <div id="projectsContainer" class="row g-3 g-md-4 mb-4">
       <div class="col-md-3 col-6 proj-card-wrapper" data-proj="PIB">
-        <div class="card project-card shadow-sm h-100 p-3 text-center" onclick="openProjectForm('PIB', 'PIB')">
-          <h3 class="text-primary fw-bold mt-2">PIB</h3>
+        <div class="card project-card card-pib h-100 p-3 text-center" onclick="openProjectForm('PIB', 'PIB')">
+          <div class="proj-icon-badge">PIB</div>
+          <h5 class="text-primary fw-bold mb-1">PIB</h5>
           <p class="text-muted small mb-3">Project Information &amp; Basin</p>
-          <button class="btn btn-outline-primary btn-sm mt-auto">Open Form</button>
+          <button type="button" class="btn btn-card w-100 mt-auto">Open Form →</button>
         </div>
       </div>
 
       <div class="col-md-3 col-6 proj-card-wrapper" data-proj="NHP">
-        <div class="card project-card shadow-sm h-100 p-3 text-center" style="border-top-color: #198754;" onclick="openProjectForm('NHP', 'NHP')">
-          <h3 class="text-success fw-bold mt-2">NHP</h3>
+        <div class="card project-card card-nhp h-100 p-3 text-center" onclick="openProjectForm('NHP', 'NHP')">
+          <div class="proj-icon-badge">NHP</div>
+          <h5 class="text-success fw-bold mb-1">NHP</h5>
           <p class="text-muted small mb-3">National Hydrology Project</p>
-          <button class="btn btn-outline-success btn-sm mt-auto">Open Form</button>
+          <button type="button" class="btn btn-card w-100 mt-auto">Open Form →</button>
         </div>
       </div>
 
       <div class="col-md-3 col-6 proj-card-wrapper" data-proj="GWMR">
-        <div class="card project-card shadow-sm h-100 p-3 text-center" style="border-top-color: #fd7e14;" onclick="openProjectForm('GWMR', 'Ground Water Monitoring')">
-          <h5 class="text-warning fw-bold mt-2">Ground Water Monitoring</h5>
-          <p class="text-muted small mb-3">Regime &amp; Water Level Monitoring</p>
-          <button class="btn btn-outline-warning text-dark btn-sm mt-auto">Open Form</button>
+        <div class="card project-card card-gwmr h-100 p-3 text-center" onclick="openProjectForm('GWMR', 'Ground Water Monitoring')">
+          <div class="proj-icon-badge">GW</div>
+          <h6 class="fw-bold mb-1" style="color:#b45309;">Ground Water Monitoring</h6>
+          <p class="text-muted small mb-3">Regime &amp; Water Level</p>
+          <button type="button" class="btn btn-card w-100 mt-auto">Open Form →</button>
         </div>
       </div>
 
       <div class="col-md-3 col-6 proj-card-wrapper" data-proj="NAQUIM">
-        <div class="card project-card shadow-sm h-100 p-3 text-center" style="border-top-color: #6f42c1;" onclick="openProjectForm('NAQUIM', 'NAQUIM')">
-          <h3 class="fw-bold mt-2" style="color: #6f42c1;">NAQUIM</h3>
+        <div class="card project-card card-naquim h-100 p-3 text-center" onclick="openProjectForm('NAQUIM', 'NAQUIM')">
+          <div class="proj-icon-badge">NQ</div>
+          <h5 class="fw-bold mb-1" style="color: #6b21a8;">NAQUIM</h5>
           <p class="text-muted small mb-3">National Aquifer Mapping</p>
-          <button class="btn btn-outline-dark btn-sm mt-auto">Open Form</button>
+          <button type="button" class="btn btn-card w-100 mt-auto">Open Form →</button>
         </div>
       </div>
     </div>
 
-    <!-- Create Well ID (Available to Users for Assigned / Selected Project) -->
-    <div class="card shadow-sm p-3 p-md-4 mb-4 border-primary">
-      <h5 class="fw-bold text-primary mb-2">Create New Well ID (Auto-Adds to Selected Project)</h5>
-      <p class="text-muted small mb-3" id="userWellHint">Select project and fill site details to add a new Well ID directly into that project.</p>
-      <div id="userWellAlert" class="alert d-none fw-bold"></div>
+    <!-- Create Well ID -->
+    <div class="app-section-card mb-4">
+      <div class="card-header-strip">
+        <h5 class="fw-bold text-primary mb-1" style="font-size:1.05rem;">+ Create New Well ID</h5>
+        <p class="text-muted small mb-0" id="userWellHint">Select project and fill site details to add a new Well ID directly into that project.</p>
+      </div>
+      <div class="p-3 p-md-4">
+        <div id="userWellAlert" class="alert d-none fw-bold"></div>
 
-      <form id="userCreateWellForm" class="row g-3">
-        <div class="col-md-3 col-12">
-          <label class="form-label small fw-bold">Select Project *</label>
-          <select id="uw_project" class="form-select" required>
-            <option value="PIB">PIB</option>
-            <option value="NHP">NHP</option>
-            <option value="GWMR">Ground Water Monitoring</option>
-            <option value="NAQUIM">NAQUIM</option>
-          </select>
-        </div>
-        <div class="col-md-3 col-12">
-          <label class="form-label small fw-bold">Well ID *</label>
-          <input type="text" id="uw_well_id" class="form-control" placeholder="e.g. W201859075565999" required>
-        </div>
-        <div class="col-md-3 col-12">
-          <label class="form-label small fw-bold">District *</label>
-          <input type="text" id="uw_district" class="form-control" placeholder="Enter District" required>
-        </div>
-        <div class="col-md-3 col-12">
-          <label class="form-label small fw-bold">Taluka / Block *</label>
-          <input type="text" id="uw_taluka" class="form-control" placeholder="Enter Taluka" required>
-        </div>
-        <div class="col-md-3 col-12">
-          <label class="form-label small fw-bold">Village *</label>
-          <input type="text" id="uw_village" class="form-control" placeholder="Enter Village" required>
-        </div>
-        <div class="col-md-3 col-12">
-          <label class="form-label small fw-bold">Well Type</label>
-          <input type="text" id="uw_well_type" class="form-control" value="Bore Well">
-        </div>
-        <div class="col-md-3 col-12">
-          <label class="form-label small fw-bold">Latitude (Northing) *</label>
-          <input type="text" id="uw_lat" class="form-control" placeholder="e.g. 21.145800" required>
-        </div>
-        <div class="col-md-3 col-12">
-          <label class="form-label small fw-bold">Longitude (Easting) *</label>
-          <input type="text" id="uw_lon" class="form-control" placeholder="e.g. 79.088200" required>
-        </div>
-        <div class="col-12">
-          <button type="submit" class="btn btn-primary fw-bold px-4 py-2 btn-mobile-full">Create &amp; Add Well to Project</button>
-        </div>
-      </form>
+        <form id="userCreateWellForm" class="row g-3">
+          <div class="col-md-3 col-12">
+            <label class="form-label small fw-bold text-secondary">Select Project *</label>
+            <select id="uw_project" class="form-select" required>
+              <option value="PIB">PIB</option>
+              <option value="NHP">NHP</option>
+              <option value="GWMR">Ground Water Monitoring</option>
+              <option value="NAQUIM">NAQUIM</option>
+            </select>
+          </div>
+          <div class="col-md-3 col-12">
+            <label class="form-label small fw-bold text-secondary">Well ID *</label>
+            <input type="text" id="uw_well_id" class="form-control" placeholder="e.g. W201859075565999" required>
+          </div>
+          <div class="col-md-3 col-12">
+            <label class="form-label small fw-bold text-secondary">District *</label>
+            <input type="text" id="uw_district" class="form-control" placeholder="Enter District" required>
+          </div>
+          <div class="col-md-3 col-12">
+            <label class="form-label small fw-bold text-secondary">Taluka / Block *</label>
+            <input type="text" id="uw_taluka" class="form-control" placeholder="Enter Taluka" required>
+          </div>
+          <div class="col-md-3 col-12">
+            <label class="form-label small fw-bold text-secondary">Village *</label>
+            <input type="text" id="uw_village" class="form-control" placeholder="Enter Village" required>
+          </div>
+          <div class="col-md-3 col-12">
+            <label class="form-label small fw-bold text-secondary">Well Type</label>
+            <input type="text" id="uw_well_type" class="form-control" value="Bore Well">
+          </div>
+          <div class="col-md-3 col-12">
+            <label class="form-label small fw-bold text-secondary">Latitude (Northing) *</label>
+            <input type="text" id="uw_lat" class="form-control" placeholder="e.g. 21.145800" required>
+          </div>
+          <div class="col-md-3 col-12">
+            <label class="form-label small fw-bold text-secondary">Longitude (Easting) *</label>
+            <input type="text" id="uw_lon" class="form-control" placeholder="e.g. 79.088200" required>
+          </div>
+          <div class="col-12">
+            <button type="submit" class="btn btn-primary fw-bold px-4 py-2 btn-mobile-full" style="background:linear-gradient(135deg,#0369a1,#0284c7);border:none;">Create &amp; Add Well to Project</button>
+          </div>
+        </form>
+      </div>
     </div>
 
     <!-- Project Data Entry Form -->
-    <div id="formSection" class="card shadow p-3 p-md-4 mb-5 d-none">
-      <div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2 gap-2">
-        <h5 class="mb-0 text-primary">Field Data Entry — <span id="selectedProjectTitle" class="badge bg-primary"></span></h5>
-        <button class="btn btn-sm btn-secondary flex-shrink-0" onclick="closeForm()">Close</button>
+    <div id="formSection" class="app-section-card mb-5 d-none" style="border:2px solid #0284c7;">
+      <div class="card-header-strip d-flex justify-content-between align-items-center gap-2" style="background:linear-gradient(135deg,#062b52,#0284c7);color:#fff;">
+        <h5 class="mb-0 fw-bold" style="font-size:1.05rem;">Field Data Entry — <span id="selectedProjectTitle" class="badge bg-warning text-dark"></span></h5>
+        <button class="btn btn-sm btn-light fw-bold flex-shrink-0" onclick="closeForm()">Close</button>
       </div>
 
-      <div id="msgBox" class="alert d-none fw-bold"></div>
+      <div class="p-3 p-md-4">
+        <div id="msgBox" class="alert d-none fw-bold"></div>
 
-      <form id="recordForm">
-        <input type="hidden" id="project_name">
-        <input type="hidden" id="target_lat">
-        <input type="hidden" id="target_lon">
+        <form id="recordForm">
+          <input type="hidden" id="project_name">
+          <input type="hidden" id="target_lat">
+          <input type="hidden" id="target_lon">
 
-        <!-- 1. TOPMOST: Season Dropdown (Only for Ground Water Monitoring) -->
-        <div id="seasonWrapper" class="mb-3 p-3 bg-light border border-warning rounded">
-          <label class="form-label fw-bold text-dark mb-1">1. Select Season *</label>
-          <select id="season" class="form-select border-warning" required>
-            <option value="">-- Select Season --</option>
-            <option value="May">May</option>
-            <option value="August">August</option>
-            <option value="November">November</option>
-            <option value="January">January</option>
-          </select>
-        </div>
-
-        <!-- 2. Meta Sheet Auto-Suggestion + Dropdowns -->
-        <div class="p-3 bg-light border border-primary rounded mb-3">
-          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-            <span class="fw-bold text-primary small">Site Selection (Type to Search / Auto-Suggestion from Meta Sheet)</span>
-            <span id="metaCountBadge" class="badge bg-secondary">Loading Meta Sheet...</span>
+          <!-- 1. TOPMOST: Season Dropdown -->
+          <div id="seasonWrapper" class="mb-3 p-3 rounded-3" style="background:#fffbeb;border:1.5px solid #fbbf24;">
+            <label class="form-label fw-bold text-dark mb-1">1. Select Season *</label>
+            <select id="season" class="form-select border-warning" required>
+              <option value="">-- Select Season --</option>
+              <option value="May">May</option>
+              <option value="August">August</option>
+              <option value="November">November</option>
+              <option value="January">January</option>
+            </select>
           </div>
 
-          <div class="row g-2">
+          <!-- 2. Meta Sheet Auto-Suggestion + Dropdowns -->
+          <div class="p-3 rounded-3 mb-3" style="background:#f0f9ff;border:1.5px solid #7dd3fc;">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+              <span class="fw-bold text-primary small">Site Selection (Auto-Suggestion from Meta Sheet)</span>
+              <span id="metaCountBadge" class="badge bg-primary">Loading Meta Sheet...</span>
+            </div>
+
+            <div class="row g-2">
+              <div class="col-md-3 col-12">
+                <label class="form-label small fw-bold">District *</label>
+                <input type="text" id="district" list="districtList" class="form-control" placeholder="Type or select District..." oninput="onDistrictChange()" onchange="onDistrictChange()" required>
+                <datalist id="districtList"></datalist>
+              </div>
+              <div class="col-md-3 col-12">
+                <label class="form-label small fw-bold">Taluka *</label>
+                <input type="text" id="taluka" list="talukaList" class="form-control" placeholder="Type or select Taluka..." oninput="onTalukaChange()" onchange="onTalukaChange()" required>
+                <datalist id="talukaList"></datalist>
+              </div>
+              <div class="col-md-3 col-12">
+                <label class="form-label small fw-bold">Village *</label>
+                <input type="text" id="village" list="villageList" class="form-control" placeholder="Type or select Village..." oninput="onVillageChange()" onchange="onVillageChange()" required>
+                <datalist id="villageList"></datalist>
+              </div>
+              <div class="col-md-3 col-12">
+                <label class="form-label small fw-bold">Well Type *</label>
+                <input type="text" id="well_type" list="wellTypeList" class="form-control" placeholder="Type or select Well Type..." oninput="onWellTypeChange()" onchange="onWellTypeChange()" required>
+                <datalist id="wellTypeList"></datalist>
+              </div>
+            </div>
+
+            <div class="row g-2 mt-2">
+              <div class="col-12">
+                <label class="form-label small fw-bold text-dark">Well ID (Auto-Suggestion &amp; Selection) *</label>
+                <input type="text" id="well_id" list="wellIdList" class="form-control fw-bold border-primary" placeholder="Type Well ID or select from suggestions..." oninput="onWellIdSelect()" onchange="onWellIdSelect()" required>
+                <datalist id="wellIdList"></datalist>
+                <div id="assignedMetaInfo" class="small text-success fw-bold mt-1"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. Observation Measurements -->
+          <div class="row g-3 mb-3">
             <div class="col-md-3 col-12">
-              <label class="form-label small fw-bold">District *</label>
-              <input type="text" id="district" list="districtList" class="form-control" placeholder="Type or select District..." oninput="onDistrictChange()" onchange="onDistrictChange()" required>
-              <datalist id="districtList"></datalist>
+              <label class="form-label fw-bold">Date &amp; Time *</label>
+              <input type="datetime-local" id="entry_datetime" class="form-control" required>
             </div>
             <div class="col-md-3 col-12">
-              <label class="form-label small fw-bold">Taluka *</label>
-              <input type="text" id="taluka" list="talukaList" class="form-control" placeholder="Type or select Taluka..." oninput="onTalukaChange()" onchange="onTalukaChange()" required>
-              <datalist id="talukaList"></datalist>
+              <label class="form-label fw-bold">Water Level (m) *</label>
+              <input type="number" step="0.01" id="water_level" class="form-control" placeholder="e.g. 12.45" required>
             </div>
             <div class="col-md-3 col-12">
-              <label class="form-label small fw-bold">Village *</label>
-              <input type="text" id="village" list="villageList" class="form-control" placeholder="Type or select Village..." oninput="onVillageChange()" onchange="onVillageChange()" required>
-              <datalist id="villageList"></datalist>
+              <label class="form-label fw-bold">EC (µS/cm)</label>
+              <input type="number" step="any" id="ec" class="form-control" placeholder="Optional">
             </div>
             <div class="col-md-3 col-12">
-              <label class="form-label small fw-bold">Well Type *</label>
-              <input type="text" id="well_type" list="wellTypeList" class="form-control" placeholder="Type or select Well Type..." oninput="onWellTypeChange()" onchange="onWellTypeChange()" required>
-              <datalist id="wellTypeList"></datalist>
+              <label class="form-label fw-bold">Temperature (°C)</label>
+              <input type="number" step="any" id="temperature" class="form-control" placeholder="Optional">
             </div>
           </div>
 
-          <div class="row g-2 mt-2">
-            <div class="col-12">
-              <label class="form-label small fw-bold text-dark">Well ID (Auto-Suggestion &amp; Selection) *</label>
-              <input type="text" id="well_id" list="wellIdList" class="form-control fw-bold border-primary" placeholder="Type Well ID or select from suggestions..." oninput="onWellIdSelect()" onchange="onWellIdSelect()" required>
-              <datalist id="wellIdList"></datalist>
-              <div id="assignedMetaInfo" class="small text-success fw-bold mt-1"></div>
+          <!-- 4. Live GPS & Strict 20-Meter Radius Verification -->
+          <div class="p-3 rounded-3 mb-3" style="background:#f8fafc;border:1.5px solid #cbd5e1;">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+              <span class="fw-bold small text-dark">Live GPS Verification (Strict 20-Meter Radius Check) *</span>
+              <button type="button" class="btn btn-sm btn-primary fw-bold" onclick="fetchGPS()">Refresh Live GPS</button>
+            </div>
+            <div id="gpsStatus" class="alert alert-warning py-2 px-3 small mb-2 fw-bold">
+              Checking GPS location...
+            </div>
+            <div class="row">
+              <div class="col-md-6 col-12 mb-2">
+                <label class="form-label small fw-bold">Your Live Latitude *</label>
+                <input type="text" id="latitude" class="form-control bg-white" readonly placeholder="Fetching GPS..." required>
+              </div>
+              <div class="col-md-6 col-12 mb-2">
+                <label class="form-label small fw-bold">Your Live Longitude *</label>
+                <input type="text" id="longitude" class="form-control bg-white" readonly placeholder="Fetching GPS..." required>
+              </div>
             </div>
           </div>
-        </div>
 
-        <!-- 3. Observation Measurements -->
-        <div class="row g-3 mb-3">
-          <div class="col-md-3 col-12">
-            <label class="form-label fw-bold">Date &amp; Time *</label>
-            <input type="datetime-local" id="entry_datetime" class="form-control" required>
+          <!-- 5. Remarks -->
+          <div class="mb-3">
+            <label class="form-label fw-bold">Remarks</label>
+            <textarea id="remarks" class="form-control" rows="2" placeholder="Optional field remarks..."></textarea>
           </div>
-          <div class="col-md-3 col-12">
-            <label class="form-label fw-bold">Water Level (m) *</label>
-            <input type="number" step="0.01" id="water_level" class="form-control" placeholder="e.g. 12.45" required>
-          </div>
-          <div class="col-md-3 col-12">
-            <label class="form-label fw-bold">EC (µS/cm)</label>
-            <input type="number" step="any" id="ec" class="form-control" placeholder="Optional">
-          </div>
-          <div class="col-md-3 col-12">
-            <label class="form-label fw-bold">Temperature (°C)</label>
-            <input type="number" step="any" id="temperature" class="form-control" placeholder="Optional">
-          </div>
-        </div>
 
-        <!-- 4. Live GPS & Strict 20-Meter Radius Verification -->
-        <div class="card bg-light border p-3 mb-3">
-          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-            <span class="fw-bold small text-dark">Live GPS Verification (Strict 20-Meter Radius Check) *</span>
-            <button type="button" class="btn btn-sm btn-primary" onclick="fetchGPS()">Refresh Live GPS</button>
-          </div>
-          <div id="gpsStatus" class="alert alert-warning py-2 px-3 small mb-2 fw-bold">
-            Checking GPS location...
-          </div>
-          <div class="row">
-            <div class="col-md-6 col-12 mb-2">
-              <label class="form-label small fw-bold">Your Live Latitude *</label>
-              <input type="text" id="latitude" class="form-control bg-white" readonly placeholder="Fetching GPS..." required>
-            </div>
-            <div class="col-md-6 col-12 mb-2">
-              <label class="form-label small fw-bold">Your Live Longitude *</label>
-              <input type="text" id="longitude" class="form-control bg-white" readonly placeholder="Fetching GPS..." required>
-            </div>
-          </div>
-        </div>
-
-        <!-- 5. Remarks -->
-        <div class="mb-3">
-          <label class="form-label fw-bold">Remarks</label>
-          <textarea id="remarks" class="form-control" rows="2" placeholder="Optional field remarks..."></textarea>
-        </div>
-
-        <button type="submit" id="submitBtn" class="btn btn-success w-100 fw-bold py-2">Submit Data</button>
-      </form>
+          <button type="submit" id="submitBtn" class="btn btn-success w-100 fw-bold py-2 btn-mobile-full" style="background:linear-gradient(135deg,#15803d,#16a34a);border:none;">Submit Field Data</button>
+        </form>
+      </div>
     </div>
   </div>
 
@@ -346,7 +579,9 @@
       const user = await res.json();
       loggedInUserProject = (user.assigned_project || 'ALL').trim();
 
-      document.getElementById('prof_name').textContent = user.full_name || user.username;
+      const displayName = user.full_name || user.username || 'User';
+      document.getElementById('prof_name').textContent = displayName;
+      document.getElementById('prof_avatar').textContent = displayName.charAt(0).toUpperCase();
       document.getElementById('prof_designation').textContent = user.designation || 'CGWB User';
       document.getElementById('prof_email').textContent = user.email || '-';
       document.getElementById('prof_mobile').textContent = user.mobile || '-';
