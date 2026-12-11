@@ -167,6 +167,29 @@
       box-shadow: 0 8px 18px rgba(2, 132, 199, 0.35);
     }
 
+    .net-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    .net-badge.online {
+      background: #e0f2fe;
+      color: #0369a1;
+      border: 1px solid #7dd3fc;
+    }
+
+    .net-badge.offline {
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fcd34d;
+    }
+
     @media (max-width: 576px) {
       .water-level-tag {
         display: none;
@@ -198,6 +221,7 @@
         <div class="ministry-label">Ministry of Jal Shakti</div>
         <h1 class="cgwb-title">Central Ground Water Board</h1>
         <p class="cgwb-sub">Department of Water Resources, RD &amp; GR • Sign in to Portal</p>
+        <div id="netStatusBadge" class="net-badge online">Checking network...</div>
       </div>
 
       <div id="alertBox" class="alert alert-danger d-none py-2 small fw-semibold"></div>
@@ -211,7 +235,7 @@
           <label class="form-label small fw-bold text-secondary">Password</label>
           <input type="password" id="password" class="form-control" required placeholder="Enter password" autocomplete="current-password">
         </div>
-        <button type="submit" class="btn btn-primary btn-login w-100 text-white">Login</button>
+        <button type="submit" id="loginBtn" class="btn btn-primary btn-login w-100 text-white">Login</button>
       </form>
     </div>
   </div>
@@ -319,24 +343,153 @@
       draw();
     })();
 
+    const OFFLINE_USERS_KEY = 'cgwb_offline_users_v1';
+    const OFFLINE_SESSION_KEY = 'cgwb_offline_session_v1';
+
+    function updateNetBadge() {
+      const badge = document.getElementById('netStatusBadge');
+      if (!badge) return;
+      if (navigator.onLine) {
+        badge.className = 'net-badge online';
+        badge.textContent = '● Online Mode';
+      } else {
+        badge.className = 'net-badge offline';
+        badge.textContent = '● Offline Mode Enabled';
+      }
+    }
+
+    window.addEventListener('online', updateNetBadge);
+    window.addEventListener('offline', updateNetBadge);
+    updateNetBadge();
+
+    async function hashCredential(username, password) {
+      const raw = `${username.trim().toLowerCase()}::${password}`;
+      if (window.crypto && window.crypto.subtle) {
+        const enc = new TextEncoder().encode(raw);
+        const buf = await window.crypto.subtle.digest('SHA-256', enc);
+        return Array.from(new Uint8Array(buf))
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('');
+      }
+      return btoa(unescape(encodeURIComponent(raw)));
+    }
+
+    function getSavedOfflineUsers() {
+      try {
+        return JSON.parse(localStorage.getItem(OFFLINE_USERS_KEY) || '{}');
+      } catch (_) {
+        return {};
+      }
+    }
+
+    async function saveOfflineUser(username, password, role, extraData = {}) {
+      const cleanUser = username.trim().toLowerCase();
+      const hash = await hashCredential(cleanUser, password);
+      const users = getSavedOfflineUsers();
+      users[cleanUser] = {
+        username: username.trim(),
+        hash,
+        role: role || 'user',
+        userData: extraData.user || extraData || null,
+        updatedAt: Date.now()
+      };
+      localStorage.setItem(OFFLINE_USERS_KEY, JSON.stringify(users));
+      localStorage.setItem(
+        OFFLINE_SESSION_KEY,
+        JSON.stringify({
+          username: username.trim(),
+          role: role || 'user',
+          userData: extraData.user || extraData || null,
+          loginAt: Date.now(),
+          offlineAuth: false
+        })
+      );
+    }
+
+    async function tryOfflineLogin(username, password) {
+      const cleanUser = username.trim().toLowerCase();
+      const users = getSavedOfflineUsers();
+      const record = users[cleanUser];
+      if (!record) {
+        return {
+          ok: false,
+          message: 'Offline login ke liye is account se pehle ek baar online login zaroori hai.'
+        };
+      }
+      const inputHash = await hashCredential(cleanUser, password);
+      if (inputHash !== record.hash) {
+        return {
+          ok: false,
+          message: 'Invalid username or password.'
+        };
+      }
+      localStorage.setItem(
+        OFFLINE_SESSION_KEY,
+        JSON.stringify({
+          username: record.username,
+          role: record.role || 'user',
+          userData: record.userData || null,
+          loginAt: Date.now(),
+          offlineAuth: true
+        })
+      );
+      return {
+        ok: true,
+        role: record.role || 'user'
+      };
+    }
+
+    function showLoginError(msg) {
+      const alertBox = document.getElementById('alertBox');
+      alertBox.textContent = msg || 'Login failed.';
+      alertBox.classList.remove('d-none');
+    }
+
     document.getElementById('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const username = document.getElementById('username').value;
+      const username = document.getElementById('username').value.trim();
       const password = document.getElementById('password').value;
+      const loginBtn = document.getElementById('loginBtn');
+      const alertBox = document.getElementById('alertBox');
+      alertBox.classList.add('d-none');
 
-      const res = await fetch('/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password })
-      });
-      const data = await res.json();
+      loginBtn.disabled = true;
+      loginBtn.textContent = navigator.onLine ? 'Logging in...' : 'Checking offline login...';
 
-      if (data.success) {
-        window.location.href = data.role === 'admin' ? '/admin' : '/user';
-      } else {
-        const alertBox = document.getElementById('alertBox');
-        alertBox.textContent = data.message;
-        alertBox.classList.remove('d-none');
+      try {
+        if (!navigator.onLine) {
+          const offlineRes = await tryOfflineLogin(username, password);
+          if (offlineRes.ok) {
+            window.location.href = offlineRes.role === 'admin' ? '/admin.html' : '/user.html';
+            return;
+          }
+          showLoginError(offlineRes.message);
+          return;
+        }
+
+        const res = await fetch('/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
+        const data = await res.json();
+
+        if (data.success) {
+          await saveOfflineUser(username, password, data.role, data);
+          window.location.href = data.role === 'admin' ? '/admin' : '/user';
+        } else {
+          showLoginError(data.message);
+        }
+      } catch (err) {
+        const offlineRes = await tryOfflineLogin(username, password);
+        if (offlineRes.ok) {
+          window.location.href = offlineRes.role === 'admin' ? '/admin.html' : '/user.html';
+        } else {
+          showLoginError('Network unavailable. ' + offlineRes.message);
+        }
+      } finally {
+        loginBtn.disabled = false;
+        loginBtn.textContent = 'Login';
       }
     });
   </script>
