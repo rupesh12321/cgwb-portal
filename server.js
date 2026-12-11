@@ -22,6 +22,14 @@ app.use(
     saveUninitialized: false
   })
 );
+
+// Ensure Service Worker updates immediately on mobile/PWA
+app.get('/pwabuilder-sw.js', (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.setHeader('Service-Worker-Allowed', '/');
+  res.sendFile(path.join(__dirname, 'public', 'pwabuilder-sw.js'));
+});
+
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Global Meta Data Arrays in Memory
@@ -388,7 +396,7 @@ app.post('/login', async (req, res) => {
       mobile: user.mobile,
       assigned_project: (user.assigned_project || 'ALL').trim()
     };
-    res.json({ success: true, role: user.role });
+    res.json({ success: true, role: user.role, user: req.session.user });
   } catch (err) {
     res.json({ success: false, message: 'Database error: ' + err.message });
   }
