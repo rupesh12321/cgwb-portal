@@ -22,7 +22,6 @@
       color: #0f172a;
     }
 
-    /* App Top Bar */
     .app-navbar {
       background: linear-gradient(135deg, #052649 0%, #0a4a82 55%, #0284c7 100%);
       box-shadow: 0 4px 18px rgba(5, 38, 73, 0.25);
@@ -51,7 +50,6 @@
       color: #fff;
     }
 
-    /* Profile Hero Card */
     .profile-hero {
       background: linear-gradient(135deg, #073763 0%, #0b5394 60%, #0284c7 100%);
       color: #ffffff;
@@ -117,7 +115,6 @@
       display: inline-block;
     }
 
-    /* Vibrant Project Cards */
     .project-card {
       cursor: pointer;
       border: none;
@@ -215,7 +212,6 @@
       font-size: 0.82rem;
     }
 
-    /* Modern Section Cards */
     .app-section-card {
       background: #ffffff;
       border: 1px solid #dbeafe;
@@ -267,7 +263,10 @@
         <img src="/CGWB.logo.jpg" alt="CGWB" onerror="this.style.display='none'" style="width:34px;height:34px;border-radius:50%;background:#fff;padding:2px;object-fit:contain;">
         <span class="navbar-brand fw-bold mb-0">Central Ground Water Board<br><small style="font-size:0.74rem;opacity:0.88;font-weight:500;">Field Data Portal</small></span>
       </div>
-      <a href="/logout" class="btn btn-logout btn-sm flex-shrink-0">Logout</a>
+      <div class="d-flex align-items-center gap-2 flex-shrink-0">
+        <span id="netStatusBadge" class="badge bg-success fw-bold px-2 py-2">Online</span>
+        <a href="/logout" class="btn btn-logout btn-sm">Logout</a>
+      </div>
     </div>
   </nav>
 
@@ -285,6 +284,21 @@
         <span class="profile-pill"><strong>Email:</strong> <span id="prof_email">-</span></span>
         <span class="profile-pill"><strong>Mobile:</strong> <span id="prof_mobile">-</span></span>
         <span class="profile-pill"><strong>Project:</strong> <span id="prof_project" class="fw-bold text-warning"></span></span>
+      </div>
+    </div>
+
+    <!-- Offline Queue & Auto-Sync Card -->
+    <div class="app-section-card mb-4">
+      <div class="card-header-strip d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+          <h5 class="fw-bold text-dark mb-0" style="font-size:1.0rem;">Offline Queue &amp; Auto-Sync <span id="pendingCountBadge" class="badge bg-warning text-dark ms-1">0 Pending</span></h5>
+          <small class="text-muted">Offline mein data save hota hai aur net aate hi automatic submit ho jata hai.</small>
+        </div>
+        <button type="button" id="syncNowBtn" class="btn btn-sm btn-primary fw-bold px-3" onclick="syncOfflineQueue(true)">Sync Now</button>
+      </div>
+      <div class="p-3">
+        <div id="syncAlertBox" class="alert d-none py-2 px-3 small fw-bold mb-2"></div>
+        <div id="offlineQueueList" class="small text-muted">No pending offline records.</div>
       </div>
     </div>
 
@@ -472,7 +486,7 @@
           <!-- 4. Live GPS & Strict 20-Meter Radius Verification -->
           <div class="p-3 rounded-3 mb-3" style="background:#f8fafc;border:1.5px solid #cbd5e1;">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-              <span class="fw-bold small text-dark">Live GPS Verification (Strict 20-Meter Radius Check) *</span>
+              <span class="fw-bold small text-dark">Live GPS Verification (Works Offline via GPS • 20m Radius) *</span>
               <button type="button" class="btn btn-sm btn-primary fw-bold" onclick="fetchGPS()">Refresh Live GPS</button>
             </div>
             <div id="gpsStatus" class="alert alert-warning py-2 px-3 small mb-2 fw-bold">
@@ -503,9 +517,142 @@
   </div>
 
   <script>
+    const OFFLINE_QUEUE_KEY = 'cgwb_offline_records_v1';
+    const WELLS_CACHE_PREFIX = 'cgwb_wells_cache_';
+    const PROFILE_CACHE_KEY = 'cgwb_profile_cache_v1';
+
     let projectWells = [];
     let currentDistanceMeters = null;
     let loggedInUserProject = 'ALL';
+    let isSyncingQueue = false;
+
+    function getOfflineQueue() {
+      try {
+        const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveOfflineQueue(queue) {
+      localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue));
+      renderOfflineQueue();
+    }
+
+    function updateNetworkBadge() {
+      const badge = document.getElementById('netStatusBadge');
+      if (navigator.onLine) {
+        badge.className = 'badge bg-success fw-bold px-2 py-2';
+        badge.textContent = 'Online';
+      } else {
+        badge.className = 'badge bg-danger fw-bold px-2 py-2';
+        badge.textContent = 'Offline';
+      }
+    }
+
+    function renderOfflineQueue() {
+      const queue = getOfflineQueue();
+      const pending = queue.filter(item => item.status !== 'synced');
+      const badge = document.getElementById('pendingCountBadge');
+      const listEl = document.getElementById('offlineQueueList');
+
+      badge.textContent = `${pending.length} Pending`;
+      badge.className = pending.length > 0 ? 'badge bg-danger ms-1' : 'badge bg-success ms-1';
+
+      if (queue.length === 0) {
+        listEl.innerHTML = '<span class="text-muted">No offline records in queue.</span>';
+        return;
+      }
+
+      listEl.innerHTML = queue.slice().reverse().slice(0, 10).map(item => {
+        const isSynced = item.status === 'synced';
+        const statusBadge = isSynced
+          ? '<span class="badge bg-success">Synced</span>'
+          : '<span class="badge bg-warning text-dark">Pending Sync</span>';
+        return `
+          <div class="d-flex justify-content-between align-items-center border rounded-3 px-3 py-2 mb-2 bg-light gap-2">
+            <div>
+              <strong>${item.payload.project_name}</strong> • Well: <strong>${item.payload.well_id}</strong> • WL: <strong>${item.payload.water_level}m</strong>
+              <div class="text-muted" style="font-size:0.75rem;">Saved: ${item.savedAt} ${item.lastError ? '• ' + item.lastError : ''}</div>
+            </div>
+            <div class="flex-shrink-0">${statusBadge}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function syncOfflineQueue(showManualFeedback = false) {
+      if (isSyncingQueue) return;
+      const queue = getOfflineQueue();
+      const pendingItems = queue.filter(item => item.status !== 'synced');
+      const syncBox = document.getElementById('syncAlertBox');
+
+      if (pendingItems.length === 0) {
+        if (showManualFeedback) {
+          syncBox.className = 'alert alert-info py-2 px-3 small fw-bold mb-2';
+          syncBox.textContent = 'Sabhi offline records pehle se sync ho chuke hain.';
+          syncBox.classList.remove('d-none');
+        }
+        return;
+      }
+
+      if (!navigator.onLine) {
+        if (showManualFeedback) {
+          syncBox.className = 'alert alert-warning py-2 px-3 small fw-bold mb-2';
+          syncBox.textContent = `Abhi net OFF hai (${pendingItems.length} records pending). Net aate hi automatic sync honge.`;
+          syncBox.classList.remove('d-none');
+        }
+        return;
+      }
+
+      isSyncingQueue = true;
+      let syncedCount = 0;
+
+      for (const item of queue) {
+        if (item.status === 'synced') continue;
+        try {
+          const res = await fetch('/api/submit-record', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(item.payload)
+          });
+          if (!res.ok) {
+            item.lastError = `Server status ${res.status}`;
+            continue;
+          }
+          const data = await res.json();
+          if (data.success) {
+            item.status = 'synced';
+            item.lastError = '';
+            syncedCount += 1;
+          } else {
+            item.lastError = data.message || 'Server rejected';
+          }
+        } catch (err) {
+          item.lastError = 'Network interrupted';
+          break;
+        }
+      }
+
+      // Keep recent synced items for visibility, remove old synced beyond 20
+      const pendingList = queue.filter(i => i.status !== 'synced');
+      const syncedList = queue.filter(i => i.status === 'synced').slice(-20);
+      saveOfflineQueue([...syncedList, ...pendingList]);
+
+      isSyncingQueue = false;
+
+      if (syncedCount > 0) {
+        syncBox.className = 'alert alert-success py-2 px-3 small fw-bold mb-2';
+        syncBox.textContent = `${syncedCount} offline record(s) automatically sync ho gaye!`;
+        syncBox.classList.remove('d-none');
+      } else if (showManualFeedback) {
+        syncBox.className = 'alert alert-warning py-2 px-3 small fw-bold mb-2';
+        syncBox.textContent = 'Sync complete nahi ho paya; net connection check karein.';
+        syncBox.classList.remove('d-none');
+      }
+    }
 
     function calcDistanceMeters(lat1, lon1, lat2, lon2) {
       const R = 6371000;
@@ -529,7 +676,7 @@
 
       if (isNaN(uLat) || isNaN(uLon)) {
         statusBox.className = 'alert alert-danger py-2 px-3 small mb-2 fw-bold';
-        statusBox.textContent = 'Please enable your location! Live GPS coordinates not found.';
+        statusBox.textContent = 'Please enable your location (GPS)! Live GPS coordinates not found.';
         currentDistanceMeters = null;
         return;
       }
@@ -574,11 +721,8 @@
       }
     }
 
-    async function loadProfile() {
-      const res = await fetch('/api/me');
-      const user = await res.json();
+    function applyUserProfile(user) {
       loggedInUserProject = (user.assigned_project || 'ALL').trim();
-
       const displayName = user.full_name || user.username || 'User';
       document.getElementById('prof_name').textContent = displayName;
       document.getElementById('prof_avatar').textContent = displayName.charAt(0).toUpperCase();
@@ -598,6 +742,24 @@
       configureUserWellProjectSelect();
     }
 
+    async function loadProfile() {
+      try {
+        const cached = localStorage.getItem(PROFILE_CACHE_KEY);
+        if (cached) {
+          applyUserProfile(JSON.parse(cached));
+        }
+      } catch (e) {}
+
+      try {
+        const res = await fetch('/api/me');
+        const user = await res.json();
+        localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(user));
+        applyUserProfile(user);
+      } catch (e) {
+        // Offline mode uses cached profile
+      }
+    }
+
     function fillDatalist(listId, values) {
       const unique = [...new Set(values.filter(Boolean))].sort();
       const dl = document.getElementById(listId);
@@ -611,18 +773,16 @@
       ).join('');
     }
 
-    async function loadWellsForProject(proj, autoSelectWellId = '') {
+    function populateWellsUI(wellsList, autoSelectWellId = '', isFromCache = false) {
       const badge = document.getElementById('metaCountBadge');
-      badge.textContent = 'Loading...';
-      const res = await fetch(`/api/wells?project=${encodeURIComponent(proj)}`);
-      projectWells = await res.json();
+      projectWells = wellsList || [];
 
       if (projectWells.length === 0) {
         badge.className = 'badge bg-danger';
         badge.textContent = '0 Wells Found! Check Meta Sheet';
       } else {
-        badge.className = 'badge bg-success';
-        badge.textContent = `${projectWells.length} Wells Loaded`;
+        badge.className = isFromCache ? 'badge bg-info text-dark' : 'badge bg-success';
+        badge.textContent = isFromCache ? `${projectWells.length} Wells (Offline Cache)` : `${projectWells.length} Wells Loaded`;
       }
 
       ['district', 'taluka', 'village', 'well_type', 'well_id'].forEach(id => {
@@ -639,6 +799,29 @@
       if (autoSelectWellId) {
         document.getElementById('well_id').value = autoSelectWellId;
         onWellIdSelect();
+      }
+    }
+
+    async function loadWellsForProject(proj, autoSelectWellId = '') {
+      const badge = document.getElementById('metaCountBadge');
+      badge.textContent = 'Loading...';
+      const cacheKey = `${WELLS_CACHE_PREFIX}${proj}`;
+
+      try {
+        const res = await fetch(`/api/wells?project=${encodeURIComponent(proj)}`);
+        const data = await res.json();
+        localStorage.setItem(cacheKey, JSON.stringify(data));
+        populateWellsUI(data, autoSelectWellId, false);
+      } catch (e) {
+        try {
+          const cachedRaw = localStorage.getItem(cacheKey);
+          if (cachedRaw) {
+            populateWellsUI(JSON.parse(cachedRaw), autoSelectWellId, true);
+            return;
+          }
+        } catch (err) {}
+        badge.className = 'badge bg-warning text-dark';
+        badge.textContent = 'Offline - Cache nahi mila';
       }
     }
 
@@ -754,7 +937,7 @@
         return;
       }
       statusBox.className = 'alert alert-warning py-2 px-3 small mb-2 fw-bold';
-      statusBox.textContent = 'Fetching live GPS location... Please allow location access.';
+      statusBox.textContent = 'Fetching live GPS location (works offline if phone GPS is ON)...';
 
       navigator.geolocation.getCurrentPosition(
         (pos) => {
@@ -766,9 +949,9 @@
           document.getElementById('latitude').value = '';
           document.getElementById('longitude').value = '';
           statusBox.className = 'alert alert-danger py-2 px-3 small mb-2 fw-bold';
-          statusBox.textContent = 'Please enable your location! Data submission requires live GPS.';
+          statusBox.textContent = 'Please turn ON phone Location/GPS! Offline ya online dono ke liye live GPS zaroori hai.';
         },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
       );
     }
 
@@ -806,6 +989,13 @@
     document.getElementById('userCreateWellForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const alertBox = document.getElementById('userWellAlert');
+      if (!navigator.onLine) {
+        alertBox.className = 'alert alert-warning fw-bold';
+        alertBox.textContent = 'Naya Well ID create karne ke liye internet zaroori hai. Field data entry offline kaam karti hai.';
+        alertBox.classList.remove('d-none');
+        return;
+      }
+
       const payload = {
         project_name: document.getElementById('uw_project').value,
         well_id: document.getElementById('uw_well_id').value,
@@ -850,13 +1040,25 @@
       }
     });
 
+    function savePayloadOffline(payload, reasonText) {
+      const queue = getOfflineQueue();
+      queue.push({
+        id: 'off_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        savedAt: new Date().toLocaleString(),
+        status: 'pending',
+        lastError: reasonText || '',
+        payload
+      });
+      saveOfflineQueue(queue);
+    }
+
     document.getElementById('recordForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const msgBox = document.getElementById('msgBox');
 
       if (!document.getElementById('latitude').value || !document.getElementById('longitude').value) {
         msgBox.className = 'alert alert-danger fw-bold';
-        msgBox.textContent = 'Please enable your location! Data cannot be submitted without live GPS.';
+        msgBox.textContent = 'Please enable your location (GPS)! Live GPS coordinates ke bina data save nahi hoga.';
         msgBox.classList.remove('d-none');
         return;
       }
@@ -888,29 +1090,64 @@
         remarks: document.getElementById('remarks').value
       };
 
-      const res = await fetch('/api/submit-record', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json();
-
-      if (data.success) {
-        msgBox.className = 'alert alert-success fw-bold';
-        msgBox.textContent = data.message;
+      if (!navigator.onLine) {
+        savePayloadOffline(payload, 'Saved offline (No internet)');
+        msgBox.className = 'alert alert-warning fw-bold';
+        msgBox.textContent = 'Net OFF hai: Data offline save ho gaya hai! Jaise hi net ON hoga, automatic submit ho jayega.';
         msgBox.classList.remove('d-none');
         document.getElementById('recordForm').reset();
         document.getElementById('project_name').value = payload.project_name;
         setCurrentDateTime();
         fetchGPS();
-      } else {
-        msgBox.className = 'alert alert-danger fw-bold';
-        msgBox.textContent = data.message;
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/submit-record', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+
+        if (data.success) {
+          msgBox.className = 'alert alert-success fw-bold';
+          msgBox.textContent = data.message;
+          msgBox.classList.remove('d-none');
+          document.getElementById('recordForm').reset();
+          document.getElementById('project_name').value = payload.project_name;
+          setCurrentDateTime();
+          fetchGPS();
+        } else {
+          msgBox.className = 'alert alert-danger fw-bold';
+          msgBox.textContent = data.message;
+          msgBox.classList.remove('d-none');
+        }
+      } catch (err) {
+        savePayloadOffline(payload, 'Saved offline (Network unreachable)');
+        msgBox.className = 'alert alert-warning fw-bold';
+        msgBox.textContent = 'Network nahi mila: Data offline save ho gaya hai! Net aate hi automatic submit ho jayega.';
         msgBox.classList.remove('d-none');
+        document.getElementById('recordForm').reset();
+        document.getElementById('project_name').value = payload.project_name;
+        setCurrentDateTime();
+        fetchGPS();
       }
     });
 
+    window.addEventListener('online', () => {
+      updateNetworkBadge();
+      syncOfflineQueue(false);
+    });
+
+    window.addEventListener('offline', () => {
+      updateNetworkBadge();
+    });
+
+    updateNetworkBadge();
+    renderOfflineQueue();
     loadProfile();
+    syncOfflineQueue(false);
   </script>
 </body>
 </html>
