@@ -292,7 +292,7 @@
       <div class="card-header-strip d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
           <h5 class="fw-bold text-dark mb-0" style="font-size:1.0rem;">Offline Queue &amp; Auto-Sync <span id="pendingCountBadge" class="badge bg-warning text-dark ms-1">0 Pending</span></h5>
-          <small class="text-muted">Offline mein data &amp; naye wells save hote hain aur net aate hi automatic Google Sheet mein sync ho jate hain.</small>
+          <small class="text-muted">Records and new wells are saved locally when offline and synced automatically to Google Sheets when online.</small>
         </div>
         <button type="button" id="syncNowBtn" class="btn btn-sm btn-primary fw-bold px-3" onclick="syncOfflineQueue(true)">Sync Now</button>
       </div>
@@ -666,7 +666,7 @@
       if (pendingWells.length === 0 && pendingRecords.length === 0) {
         if (showManualFeedback) {
           syncBox.className = 'alert alert-info py-2 px-3 small fw-bold mb-2';
-          syncBox.textContent = 'Sabhi offline records aur naye wells pehle se sync ho chuke hain.';
+          syncBox.textContent = 'All offline records and new wells are already synced.';
           syncBox.classList.remove('d-none');
         }
         return;
@@ -675,7 +675,7 @@
       if (!navigator.onLine) {
         if (showManualFeedback) {
           syncBox.className = 'alert alert-warning py-2 px-3 small fw-bold mb-2';
-          syncBox.textContent = `Abhi net OFF hai (${pendingWells.length + pendingRecords.length} items pending). Net aate hi automatic sync honge.`;
+          syncBox.textContent = `You are currently offline (${pendingWells.length + pendingRecords.length} item(s) pending). They will sync automatically once internet is back.`;
           syncBox.classList.remove('d-none');
         }
         return;
@@ -752,7 +752,7 @@
       const totalSynced = syncedWells + syncedRecords;
       if (totalSynced > 0) {
         syncBox.className = 'alert alert-success py-2 px-3 small fw-bold mb-2';
-        syncBox.textContent = `${totalSynced} offline item(s) automatically Google Sheet mein sync ho gaye!`;
+        syncBox.textContent = `${totalSynced} offline item(s) synced automatically to Google Sheets!`;
         syncBox.classList.remove('d-none');
 
         const activeProj = document.getElementById('project_name').value;
@@ -762,7 +762,7 @@
         }
       } else if (showManualFeedback) {
         syncBox.className = 'alert alert-warning py-2 px-3 small fw-bold mb-2';
-        syncBox.textContent = 'Sync complete nahi ho paya; net connection ya login session check karein.';
+        syncBox.textContent = 'Could not complete sync. Please check your network connection or login session.';
         syncBox.classList.remove('d-none');
       }
     }
@@ -1010,7 +1010,7 @@
           return;
         }
         badge.className = 'badge bg-warning text-dark';
-        badge.textContent = 'Offline - Cache nahi mila';
+        badge.textContent = 'Offline - No Cache Available';
       }
     }
 
@@ -1144,7 +1144,7 @@
           document.getElementById('latitude').value = '';
           document.getElementById('longitude').value = '';
           statusBox.className = 'alert alert-danger py-2 px-3 small mb-2 fw-bold';
-          statusBox.textContent = 'Please turn ON phone Location/GPS! Offline ya online dono ke liye live GPS zaroori hai.';
+          statusBox.textContent = 'Please turn ON phone Location/GPS! Live GPS is required for both online and offline mode.';
         },
         { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
       );
@@ -1212,7 +1212,7 @@
       if (!navigator.onLine) {
         saveWellOffline(payload, 'Saved offline (No internet)');
         alertBox.className = 'alert alert-warning fw-bold';
-        alertBox.textContent = `Net OFF hai: Well "${payload.well_id}" offline save ho gaya hai! Dropdown mein turant mil jayega aur net aate hi automatic Google Sheet mein sync ho jayega.`;
+        alertBox.textContent = `Offline mode: Well "${payload.well_id}" saved locally! It will appear in the dropdown immediately and sync automatically to Google Sheets when online.`;
         alertBox.classList.remove('d-none');
 
         document.getElementById('userCreateWellForm').reset();
@@ -1264,7 +1264,7 @@
       } catch (err) {
         saveWellOffline(payload, 'Saved offline (Network unreachable)');
         alertBox.className = 'alert alert-warning fw-bold';
-        alertBox.textContent = `Network nahi mila: Well "${payload.well_id}" offline save ho gaya hai! Net aate hi automatic sync ho jayega.`;
+        alertBox.textContent = `Network unavailable: Well "${payload.well_id}" saved offline! It will sync automatically once connected.`;
         alertBox.classList.remove('d-none');
       }
     });
@@ -1287,7 +1287,7 @@
 
       if (!document.getElementById('latitude').value || !document.getElementById('longitude').value) {
         msgBox.className = 'alert alert-danger fw-bold';
-        msgBox.textContent = 'Please enable your location (GPS)! Live GPS coordinates ke bina data save nahi hoga.';
+        msgBox.textContent = 'Please enable your location (GPS)! Data cannot be saved without live GPS coordinates.';
         msgBox.classList.remove('d-none');
         return;
       }
@@ -1322,7 +1322,7 @@
       if (!navigator.onLine) {
         savePayloadOffline(payload, 'Saved offline (No internet)');
         msgBox.className = 'alert alert-success fw-bold';
-        msgBox.textContent = 'Data Submitted! (Offline mode mein save ho gaya hai—net aate hi automatic Google Sheet mein sync ho jayega.)';
+        msgBox.textContent = 'Data Submitted! Saved offline and will sync automatically to Google Sheets when internet is available.';
         msgBox.classList.remove('d-none');
         document.getElementById('recordForm').reset();
         document.getElementById('project_name').value = payload.project_name;
@@ -1355,7 +1355,7 @@
       } catch (err) {
         savePayloadOffline(payload, 'Saved offline (Network unreachable)');
         msgBox.className = 'alert alert-success fw-bold';
-        msgBox.textContent = 'Data Submitted! (Offline queue mein save ho gaya hai—net aate hi automatic Google Sheet mein sync ho jayega.)';
+        msgBox.textContent = 'Data Submitted! Saved to offline queue and will sync automatically once connected.';
         msgBox.classList.remove('d-none');
         document.getElementById('recordForm').reset();
         document.getElementById('project_name').value = payload.project_name;
