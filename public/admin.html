@@ -232,11 +232,28 @@
         <img src="/CGWB.logo.jpg" alt="CGWB" onerror="this.style.display='none'" style="width:34px;height:34px;border-radius:50%;background:#fff;padding:2px;object-fit:contain;">
         <span class="navbar-brand fw-bold mb-0">Central Ground Water Board<br><small style="font-size:0.74rem;opacity:0.88;font-weight:500;">Admin Control Panel</small></span>
       </div>
-      <a href="/logout" class="btn btn-logout btn-sm flex-shrink-0">Logout</a>
+      <div class="d-flex align-items-center gap-2 flex-shrink-0">
+        <span id="adminNetBadge" class="badge bg-success fw-bold px-2 py-2">Online</span>
+        <a href="/logout" class="btn btn-logout btn-sm">Logout</a>
+      </div>
     </div>
   </nav>
 
   <div class="container mt-3 mt-md-4 mb-5 px-3">
+    <!-- Offline Queue & Sync Card -->
+    <div class="admin-section-card mb-4">
+      <div class="card-header-strip d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+          <h6 class="fw-bold text-dark mb-0">Admin Offline Queue &amp; Sync <span id="adminPendingBadge" class="badge bg-success ms-1">0 Pending</span></h6>
+          <small class="text-muted">Offline mode supports cached view and queues new wells/users to sync when online.</small>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary fw-bold px-3" onclick="syncAdminQueue(true)">Sync Now</button>
+      </div>
+      <div class="p-3">
+        <div id="adminQueueList" class="small text-muted">No pending offline items.</div>
+      </div>
+    </div>
+
     <!-- Project Well Counts Summary -->
     <div class="row g-2 g-md-3 mb-4 text-center">
       <div class="col-md-2 col-6">
@@ -273,7 +290,7 @@
 
     <div id="adminAlert" class="alert d-none fw-bold"></div>
 
-    <!-- Section 1: Create Well ID (Admin Only) -->
+    <!-- Section 1: Create Well ID -->
     <div class="admin-section-card mb-4">
       <div class="card-header-strip">
         <h5 class="fw-bold text-primary mb-0" style="font-size:1.02rem;">+ Create New Well ID (Auto-Adds to Selected Project)</h5>
@@ -447,6 +464,13 @@
   </div>
 
   <script>
+    const ADMIN_COUNTS_CACHE = 'cgwb_admin_counts_v1';
+    const ADMIN_USERS_CACHE = 'cgwb_admin_users_v1';
+    const ADMIN_RECORDS_CACHE = 'cgwb_admin_records_v1';
+    const ADMIN_QUEUE_KEY = 'cgwb_admin_offline_queue_v1';
+
+    let isAdminSyncing = false;
+
     function showLoader(message = 'Processing...') {
       const el = document.getElementById('cgwbCenterLoader');
       const txt = document.getElementById('cgwbLoaderText');
@@ -457,6 +481,18 @@
     function hideLoader() {
       const el = document.getElementById('cgwbCenterLoader');
       if (el) el.classList.add('is-hidden');
+    }
+
+    function updateAdminNetBadge() {
+      const badge = document.getElementById('adminNetBadge');
+      if (!badge) return;
+      if (navigator.onLine) {
+        badge.className = 'badge bg-success fw-bold px-2 py-2';
+        badge.textContent = 'Online';
+      } else {
+        badge.className = 'badge bg-warning text-dark fw-bold px-2 py-2';
+        badge.textContent = 'Offline';
+      }
     }
 
     function showAlert(type, text) {
@@ -480,58 +516,195 @@
         .replace(/'/g, '&#039;');
     }
 
+    function getAdminQueue() {
+      try {
+        const raw = localStorage.getItem(ADMIN_QUEUE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveAdminQueue(queue) {
+      localStorage.setItem(ADMIN_QUEUE_KEY, JSON.stringify(queue));
+      renderAdminQueue();
+    }
+
+    function queueAdminAction(actionType, payload) {
+      const queue = getAdminQueue();
+      queue.push({
+        id: 'adm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        actionType,
+        payload,
+        savedAt: new Date().toLocaleString(),
+        status: 'pending'
+      });
+      saveAdminQueue(queue);
+    }
+
+    function renderAdminQueue() {
+      const queue = getAdminQueue();
+      const pending = queue.filter(item => item.status !== 'synced');
+      const badge = document.getElementById('adminPendingBadge');
+      const listEl = document.getElementById('adminQueueList');
+      if (!badge || !listEl) return;
+
+      badge.textContent = `${pending.length} Pending`;
+      badge.className = pending.length > 0 ? 'badge bg-danger ms-1' : 'badge bg-success ms-1';
+
+      if (queue.length === 0) {
+        listEl.innerHTML = '<span class="text-muted">No pending offline admin items.</span>';
+        return;
+      }
+
+      listEl.innerHTML = queue.slice(0, 10).map(item => {
+        const desc = item.actionType === 'create_well'
+          ? `New Well: <strong>${escapeHtml(item.payload.well_id)}</strong> (${escapeHtml(item.payload.project_name)})`
+          : `New User: <strong>${escapeHtml(item.payload.username)}</strong> (${escapeHtml(item.payload.assigned_project)})`;
+        const statusBadge = item.status === 'synced'
+          ? '<span class="badge bg-success">Synced</span>'
+          : '<span class="badge bg-warning text-dark">Pending</span>';
+        return `
+          <div class="d-flex justify-content-between align-items-center border rounded-3 px-3 py-2 mb-2 bg-light gap-2">
+            <div>${desc}<div class="text-muted" style="font-size:0.75rem;">Saved: ${escapeHtml(item.savedAt)}</div></div>
+            <div>${statusBadge}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function syncAdminQueue(showManualFeedback = false) {
+      if (isAdminSyncing || !navigator.onLine) {
+        if (showManualFeedback && !navigator.onLine) {
+          showAlert('warning', 'You are offline. Queued items will sync automatically once internet returns.');
+        }
+        return;
+      }
+      const queue = getAdminQueue();
+      const pending = queue.filter(item => item.status !== 'synced');
+      if (pending.length === 0) {
+        if (showManualFeedback) {
+          showAlert('info', 'All offline admin items are already synced.');
+        }
+        return;
+      }
+
+      isAdminSyncing = true;
+      showLoader('Syncing offline admin items...');
+      let syncedCount = 0;
+
+      try {
+        for (const item of queue) {
+          if (item.status === 'synced') continue;
+          const endpoint = item.actionType === 'create_well' ? '/api/create-well' : '/api/create-user';
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(item.payload)
+          });
+          if (!res.ok) break;
+          const data = await res.json();
+          if (data.success) {
+            item.status = 'synced';
+            syncedCount += 1;
+          }
+        }
+        saveAdminQueue(queue.filter(i => i.status !== 'synced').slice(-20));
+        if (syncedCount > 0) {
+          showAlert('success', `${syncedCount} offline admin item(s) synced!`);
+          await Promise.all([loadWellCounts(), loadUsers(), loadRecords()]);
+        }
+      } catch (e) {
+        // Keep pending in queue
+      } finally {
+        isAdminSyncing = false;
+        hideLoader();
+      }
+    }
+
+    function applyCountsUI(counts) {
+      document.getElementById('count_PIB').textContent = counts.PIB || 0;
+      document.getElementById('count_NHP').textContent = counts.NHP || 0;
+      document.getElementById('count_GWMR').textContent = counts.GWMR || 0;
+      document.getElementById('count_NAQUIM').textContent = counts.NAQUIM || 0;
+      document.getElementById('count_TOTAL').textContent = counts.TOTAL || 0;
+    }
+
     async function loadWellCounts() {
       try {
+        const cached = localStorage.getItem(ADMIN_COUNTS_CACHE);
+        if (cached) applyCountsUI(JSON.parse(cached));
+      } catch (e) {}
+
+      if (!navigator.onLine) return;
+
+      try {
         const res = await fetch('/api/well-counts');
+        if (!res.ok) return;
         const counts = await res.json();
-        document.getElementById('count_PIB').textContent = counts.PIB || 0;
-        document.getElementById('count_NHP').textContent = counts.NHP || 0;
-        document.getElementById('count_GWMR').textContent = counts.GWMR || 0;
-        document.getElementById('count_NAQUIM').textContent = counts.NAQUIM || 0;
-        document.getElementById('count_TOTAL').textContent = counts.TOTAL || 0;
+        applyCountsUI(counts);
+        localStorage.setItem(ADMIN_COUNTS_CACHE, JSON.stringify(counts));
       } catch (err) {
         console.error('Error loading well counts:', err);
       }
     }
 
+    function applyUsersUI(users) {
+      const tbody = document.getElementById('usersTableBody');
+      tbody.innerHTML = (users || []).map(u => {
+        const curr = (u.assigned_project || 'ALL').trim();
+        const pwdDisplay = u.plain_password
+          ? `<code class="text-danger fw-bold">${escapeHtml(u.plain_password)}</code>`
+          : `<span class="text-muted small">Old user (not saved)</span>`;
+
+        return `
+          <tr>
+            <td class="fw-bold">${escapeHtml(u.username)}</td>
+            <td>${pwdDisplay}</td>
+            <td>${escapeHtml(u.full_name || '-')}</td>
+            <td><span class="badge bg-info text-dark">${formatProjLabel(curr)}</span></td>
+            <td>
+              <div class="d-flex gap-2">
+                <select id="projSelect_${u.id}" class="form-select form-select-sm">
+                  <option value="PIB" ${curr === 'PIB' ? 'selected' : ''}>PIB</option>
+                  <option value="NHP" ${curr === 'NHP' ? 'selected' : ''}>NHP</option>
+                  <option value="GWMR" ${curr === 'GWMR' ? 'selected' : ''}>Ground Water Monitoring</option>
+                  <option value="NAQUIM" ${curr === 'NAQUIM' ? 'selected' : ''}>NAQUIM</option>
+                  <option value="ALL" ${curr === 'ALL' ? 'selected' : ''}>ALL</option>
+                </select>
+                <button class="btn btn-sm btn-primary fw-bold" onclick="changeUserProject(${u.id})">Save</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
     async function loadUsers() {
       try {
-        const res = await fetch('/api/users');
-        const users = await res.json();
-        const tbody = document.getElementById('usersTableBody');
-        tbody.innerHTML = users.map(u => {
-          const curr = (u.assigned_project || 'ALL').trim();
-          const pwdDisplay = u.plain_password
-            ? `<code class="text-danger fw-bold">${escapeHtml(u.plain_password)}</code>`
-            : `<span class="text-muted small">Old user (not saved)</span>`;
+        const cached = localStorage.getItem(ADMIN_USERS_CACHE);
+        if (cached) applyUsersUI(JSON.parse(cached));
+      } catch (e) {}
 
-          return `
-            <tr>
-              <td class="fw-bold">${escapeHtml(u.username)}</td>
-              <td>${pwdDisplay}</td>
-              <td>${escapeHtml(u.full_name || '-')}</td>
-              <td><span class="badge bg-info text-dark">${formatProjLabel(curr)}</span></td>
-              <td>
-                <div class="d-flex gap-2">
-                  <select id="projSelect_${u.id}" class="form-select form-select-sm">
-                    <option value="PIB" ${curr === 'PIB' ? 'selected' : ''}>PIB</option>
-                    <option value="NHP" ${curr === 'NHP' ? 'selected' : ''}>NHP</option>
-                    <option value="GWMR" ${curr === 'GWMR' ? 'selected' : ''}>Ground Water Monitoring</option>
-                    <option value="NAQUIM" ${curr === 'NAQUIM' ? 'selected' : ''}>NAQUIM</option>
-                    <option value="ALL" ${curr === 'ALL' ? 'selected' : ''}>ALL</option>
-                  </select>
-                  <button class="btn btn-sm btn-primary fw-bold" onclick="changeUserProject(${u.id})">Save</button>
-                </div>
-              </td>
-            </tr>
-          `;
-        }).join('');
+      if (!navigator.onLine) return;
+
+      try {
+        const res = await fetch('/api/users');
+        if (!res.ok) return;
+        const users = await res.json();
+        applyUsersUI(users);
+        localStorage.setItem(ADMIN_USERS_CACHE, JSON.stringify(users));
       } catch (err) {
         console.error('Error loading users:', err);
       }
     }
 
     async function changeUserProject(userId) {
+      if (!navigator.onLine) {
+        showAlert('warning', 'Changing user project requires an active internet connection.');
+        return;
+      }
       showLoader('Updating user project...');
       try {
         const newProj = document.getElementById(`projSelect_${userId}`).value;
@@ -554,32 +727,49 @@
       }
     }
 
+    function applyRecordsUI(rows) {
+      const tbody = document.getElementById('recordsTableBody');
+      tbody.innerHTML = (rows || []).slice(0, 50).map(r => `
+        <tr>
+          <td><span class="badge bg-secondary">${formatProjLabel(r.project_name)}</span></td>
+          <td>${escapeHtml(r.season || '-')}</td>
+          <td>${escapeHtml(r.district || '-')}</td>
+          <td>${escapeHtml(r.taluka || '-')}</td>
+          <td>${escapeHtml(r.village || '-')}</td>
+          <td class="fw-bold">${escapeHtml(r.well_id || '-')}</td>
+          <td>${escapeHtml(r.water_level || '-')}</td>
+          <td>${escapeHtml(r.ec || '-')}</td>
+          <td>${escapeHtml(r.temperature || '-')}</td>
+          <td>${escapeHtml(r.submitted_by || '-')}</td>
+          <td>${escapeHtml(r.entry_datetime || '-')}</td>
+        </tr>
+      `).join('');
+    }
+
     async function loadRecords() {
       try {
+        const cached = localStorage.getItem(ADMIN_RECORDS_CACHE);
+        if (cached) applyRecordsUI(JSON.parse(cached));
+      } catch (e) {}
+
+      if (!navigator.onLine) return;
+
+      try {
         const res = await fetch('/api/records');
+        if (!res.ok) return;
         const rows = await res.json();
-        const tbody = document.getElementById('recordsTableBody');
-        tbody.innerHTML = rows.slice(0, 50).map(r => `
-          <tr>
-            <td><span class="badge bg-secondary">${formatProjLabel(r.project_name)}</span></td>
-            <td>${escapeHtml(r.season || '-')}</td>
-            <td>${escapeHtml(r.district || '-')}</td>
-            <td>${escapeHtml(r.taluka || '-')}</td>
-            <td>${escapeHtml(r.village || '-')}</td>
-            <td class="fw-bold">${escapeHtml(r.well_id || '-')}</td>
-            <td>${escapeHtml(r.water_level || '-')}</td>
-            <td>${escapeHtml(r.ec || '-')}</td>
-            <td>${escapeHtml(r.temperature || '-')}</td>
-            <td>${escapeHtml(r.submitted_by || '-')}</td>
-            <td>${escapeHtml(r.entry_datetime || '-')}</td>
-          </tr>
-        `).join('');
+        applyRecordsUI(rows);
+        localStorage.setItem(ADMIN_RECORDS_CACHE, JSON.stringify(rows));
       } catch (err) {
         console.error('Error loading records:', err);
       }
     }
 
     function downloadExcel(project) {
+      if (!navigator.onLine) {
+        showAlert('warning', 'Excel download requires internet connection.');
+        return;
+      }
       showLoader('Preparing Excel report...');
       const from = document.getElementById('exp_from').value;
       const to = document.getElementById('exp_to').value;
@@ -592,18 +782,27 @@
 
     document.getElementById('createWellForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const payload = {
+        project_name: document.getElementById('w_project').value,
+        well_id: document.getElementById('w_well_id').value,
+        district: document.getElementById('w_district').value,
+        taluka: document.getElementById('w_taluka').value,
+        village: document.getElementById('w_village').value,
+        well_type: document.getElementById('w_well_type').value,
+        latitude: document.getElementById('w_lat').value,
+        longitude: document.getElementById('w_lon').value
+      };
+
+      if (!navigator.onLine) {
+        queueAdminAction('create_well', payload);
+        showAlert('warning', `Offline mode: Well ID "${payload.well_id}" saved in queue and will sync when online.`);
+        document.getElementById('createWellForm').reset();
+        document.getElementById('w_well_type').value = 'Bore Well';
+        return;
+      }
+
       showLoader('Creating Well ID...');
       try {
-        const payload = {
-          project_name: document.getElementById('w_project').value,
-          well_id: document.getElementById('w_well_id').value,
-          district: document.getElementById('w_district').value,
-          taluka: document.getElementById('w_taluka').value,
-          village: document.getElementById('w_village').value,
-          well_type: document.getElementById('w_well_type').value,
-          latitude: document.getElementById('w_lat').value,
-          longitude: document.getElementById('w_lon').value
-        };
         const res = await fetch('/api/create-well', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -619,7 +818,8 @@
           showAlert('danger', data.message);
         }
       } catch (err) {
-        showAlert('danger', 'Network error while creating Well ID.');
+        queueAdminAction('create_well', payload);
+        showAlert('warning', `Network unavailable: Well ID "${payload.well_id}" queued for sync.`);
       } finally {
         hideLoader();
       }
@@ -627,17 +827,25 @@
 
     document.getElementById('createUserForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const payload = {
+        username: document.getElementById('u_username').value,
+        password: document.getElementById('u_password').value,
+        full_name: document.getElementById('u_fullname').value,
+        assigned_project: document.getElementById('u_project').value,
+        designation: document.getElementById('u_designation').value,
+        email: document.getElementById('u_email').value,
+        mobile: document.getElementById('u_mobile').value
+      };
+
+      if (!navigator.onLine) {
+        queueAdminAction('create_user', payload);
+        showAlert('warning', `Offline mode: User "${payload.username}" saved in queue and will sync when online.`);
+        document.getElementById('createUserForm').reset();
+        return;
+      }
+
       showLoader('Creating field user...');
       try {
-        const payload = {
-          username: document.getElementById('u_username').value,
-          password: document.getElementById('u_password').value,
-          full_name: document.getElementById('u_fullname').value,
-          assigned_project: document.getElementById('u_project').value,
-          designation: document.getElementById('u_designation').value,
-          email: document.getElementById('u_email').value,
-          mobile: document.getElementById('u_mobile').value
-        };
         const res = await fetch('/api/create-user', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -652,16 +860,32 @@
           showAlert('danger', data.message);
         }
       } catch (err) {
-        showAlert('danger', 'Network error while creating user.');
+        queueAdminAction('create_user', payload);
+        showAlert('warning', `Network unavailable: User "${payload.username}" queued for sync.`);
       } finally {
         hideLoader();
       }
     });
 
+    window.addEventListener('online', () => {
+      updateAdminNetBadge();
+      syncAdminQueue(false);
+      loadWellCounts();
+      loadUsers();
+      loadRecords();
+    });
+
+    window.addEventListener('offline', () => {
+      updateAdminNetBadge();
+    });
+
     async function initAdminDashboard() {
       showLoader('Loading Admin Dashboard...');
       try {
+        updateAdminNetBadge();
+        renderAdminQueue();
         await Promise.all([loadWellCounts(), loadUsers(), loadRecords()]);
+        await syncAdminQueue(false);
       } finally {
         hideLoader();
       }
