@@ -190,6 +190,82 @@
       border: 1px solid #fcd34d;
     }
 
+    /* Center Logo + Round Spinner Loader */
+    .cgwb-loader-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(6, 43, 82, 0.74);
+      backdrop-filter: blur(6px);
+      transition: opacity 0.25s ease, visibility 0.25s ease;
+    }
+
+    .cgwb-loader-backdrop.is-hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .cgwb-loader-box {
+      position: relative;
+      width: 140px;
+      height: 140px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .cgwb-spinner-ring {
+      position: absolute;
+      width: 102px;
+      height: 102px;
+      border-radius: 50%;
+      border: 4px solid rgba(186, 230, 253, 0.25);
+      border-top-color: #38bdf8;
+      border-right-color: #ffffff;
+      animation: cgwbSpin 0.9s linear infinite;
+    }
+
+    .cgwb-loader-logo {
+      position: relative;
+      z-index: 2;
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      object-fit: contain;
+      background: #ffffff;
+      padding: 5px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      color: #0369a1;
+      font-size: 13px;
+    }
+
+    .cgwb-loader-text {
+      position: relative;
+      z-index: 2;
+      margin-top: 24px;
+      color: #f0f9ff;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      white-space: nowrap;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+    }
+
+    @keyframes cgwbSpin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
     @media (max-width: 576px) {
       .water-level-tag {
         display: none;
@@ -205,6 +281,19 @@
   </style>
 </head>
 <body>
+  <div id="cgwbCenterLoader" class="cgwb-loader-backdrop" aria-live="polite">
+    <div class="cgwb-loader-box">
+      <div class="cgwb-spinner-ring"></div>
+      <img
+        src="/CGWB.logo.jpg"
+        alt="CGWB"
+        class="cgwb-loader-logo"
+        onerror="this.outerHTML='<div class=&quot;cgwb-loader-logo&quot;>CGWB</div>'"
+      />
+      <div id="cgwbLoaderText" class="cgwb-loader-text">Loading CGWB Portal...</div>
+    </div>
+  </div>
+
   <canvas id="waterCanvas"></canvas>
 
   <div class="water-level-tag">
@@ -241,6 +330,22 @@
   </div>
 
   <script>
+    function showLoader(message = 'Processing...') {
+      const el = document.getElementById('cgwbCenterLoader');
+      const txt = document.getElementById('cgwbLoaderText');
+      if (txt) txt.textContent = message;
+      if (el) el.classList.remove('is-hidden');
+    }
+
+    function hideLoader() {
+      const el = document.getElementById('cgwbCenterLoader');
+      if (el) el.classList.add('is-hidden');
+    }
+
+    window.addEventListener('load', () => {
+      setTimeout(hideLoader, 200);
+    });
+
     (function setupLogoLoader() {
       const img = document.getElementById('cgwbLogoImg');
       const box = document.getElementById('logoBox');
@@ -464,6 +569,7 @@
 
       loginBtn.disabled = true;
       loginBtn.textContent = navigator.onLine ? 'Logging in...' : 'Checking offline login...';
+      showLoader(navigator.onLine ? 'Logging in...' : 'Checking offline login...');
 
       try {
         if (!navigator.onLine) {
@@ -473,6 +579,7 @@
             return;
           }
           showLoginError(offlineRes.message);
+          hideLoader();
           return;
         }
 
@@ -488,6 +595,7 @@
           window.location.href = data.role === 'admin' ? '/admin' : '/user';
         } else {
           showLoginError(data.message);
+          hideLoader();
         }
       } catch (err) {
         const offlineRes = await tryOfflineLogin(username, password);
@@ -495,6 +603,7 @@
           window.location.href = offlineRes.role === 'admin' ? '/admin.html' : '/user.html';
         } else {
           showLoginError('Network unavailable. ' + offlineRes.message);
+          hideLoader();
         }
       } finally {
         loginBtn.disabled = false;
@@ -503,11 +612,11 @@
     });
   </script>
   <script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/pwabuilder-sw.js').catch(console.error);
-    });
-  }
-</script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/pwabuilder-sw.js').catch(console.error);
+      });
+    }
+  </script>
 </body>
 </html>
