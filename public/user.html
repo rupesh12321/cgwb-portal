@@ -292,7 +292,7 @@
       <div class="card-header-strip d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
           <h5 class="fw-bold text-dark mb-0" style="font-size:1.0rem;">Offline Queue &amp; Auto-Sync <span id="pendingCountBadge" class="badge bg-warning text-dark ms-1">0 Pending</span></h5>
-          <small class="text-muted">Offline mein data save hota hai aur net aate hi automatic submit ho jata hai.</small>
+          <small class="text-muted">Offline mein data &amp; naye wells save hote hain aur net aate hi automatic Google Sheet mein sync ho jate hain.</small>
         </div>
         <button type="button" id="syncNowBtn" class="btn btn-sm btn-primary fw-bold px-3" onclick="syncOfflineQueue(true)">Sync Now</button>
       </div>
@@ -346,7 +346,7 @@
     <div class="app-section-card mb-4">
       <div class="card-header-strip">
         <h5 class="fw-bold text-primary mb-1" style="font-size:1.05rem;">+ Create New Well ID</h5>
-        <p class="text-muted small mb-0" id="userWellHint">Select project and fill site details to add a new Well ID directly into that project.</p>
+        <p class="text-muted small mb-0" id="userWellHint">Select project and fill site details to add a new Well ID directly into that project (works offline &amp; syncs automatically).</p>
       </div>
       <div class="p-3 p-md-4">
         <div id="userWellAlert" class="alert d-none fw-bold"></div>
@@ -379,7 +379,12 @@
           </div>
           <div class="col-md-3 col-12">
             <label class="form-label small fw-bold text-secondary">Well Type</label>
-            <input type="text" id="uw_well_type" class="form-control" value="Bore Well">
+            <select id="uw_well_type" class="form-select">
+              <option value="Bore Well">Bore Well</option>
+              <option value="Dug Well">Dug Well</option>
+              <option value="Piezo Well">Piezo Well</option>
+              <option value="Hand Pump">Hand Pump</option>
+            </select>
           </div>
           <div class="col-md-3 col-12">
             <label class="form-label small fw-bold text-secondary">Latitude (Northing) *</label>
@@ -423,41 +428,46 @@
             </select>
           </div>
 
-          <!-- 2. Meta Sheet Auto-Suggestion + Dropdowns -->
+          <!-- 2. Meta Sheet Dropdown Lists -->
           <div class="p-3 rounded-3 mb-3" style="background:#f0f9ff;border:1.5px solid #7dd3fc;">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-              <span class="fw-bold text-primary small">Site Selection (Auto-Suggestion from Meta Sheet)</span>
+              <span class="fw-bold text-primary small">Site Selection (Dropdown List from Meta Sheet)</span>
               <span id="metaCountBadge" class="badge bg-primary">Loading Meta Sheet...</span>
             </div>
 
             <div class="row g-2">
               <div class="col-md-3 col-12">
                 <label class="form-label small fw-bold">District *</label>
-                <input type="text" id="district" list="districtList" class="form-control" placeholder="Type or select District..." oninput="onDistrictChange()" onchange="onDistrictChange()" required>
-                <datalist id="districtList"></datalist>
+                <select id="district" class="form-select" onchange="onDistrictChange()" required>
+                  <option value="">-- Select District --</option>
+                </select>
               </div>
               <div class="col-md-3 col-12">
                 <label class="form-label small fw-bold">Taluka *</label>
-                <input type="text" id="taluka" list="talukaList" class="form-control" placeholder="Type or select Taluka..." oninput="onTalukaChange()" onchange="onTalukaChange()" required>
-                <datalist id="talukaList"></datalist>
+                <select id="taluka" class="form-select" onchange="onTalukaChange()" required>
+                  <option value="">-- Select Taluka --</option>
+                </select>
               </div>
               <div class="col-md-3 col-12">
                 <label class="form-label small fw-bold">Village *</label>
-                <input type="text" id="village" list="villageList" class="form-control" placeholder="Type or select Village..." oninput="onVillageChange()" onchange="onVillageChange()" required>
-                <datalist id="villageList"></datalist>
+                <select id="village" class="form-select" onchange="onVillageChange()" required>
+                  <option value="">-- Select Village --</option>
+                </select>
               </div>
               <div class="col-md-3 col-12">
                 <label class="form-label small fw-bold">Well Type *</label>
-                <input type="text" id="well_type" list="wellTypeList" class="form-control" placeholder="Type or select Well Type..." oninput="onWellTypeChange()" onchange="onWellTypeChange()" required>
-                <datalist id="wellTypeList"></datalist>
+                <select id="well_type" class="form-select" onchange="onWellTypeChange()" required>
+                  <option value="">-- Select Well Type --</option>
+                </select>
               </div>
             </div>
 
             <div class="row g-2 mt-2">
               <div class="col-12">
-                <label class="form-label small fw-bold text-dark">Well ID (Auto-Suggestion &amp; Selection) *</label>
-                <input type="text" id="well_id" list="wellIdList" class="form-control fw-bold border-primary" placeholder="Type Well ID or select from suggestions..." oninput="onWellIdSelect()" onchange="onWellIdSelect()" required>
-                <datalist id="wellIdList"></datalist>
+                <label class="form-label small fw-bold text-dark">Well ID (Dropdown List) *</label>
+                <select id="well_id" class="form-select fw-bold border-primary" onchange="onWellIdSelect()" required>
+                  <option value="">-- Select Well ID --</option>
+                </select>
                 <div id="assignedMetaInfo" class="small text-success fw-bold mt-1"></div>
               </div>
             </div>
@@ -518,13 +528,23 @@
 
   <script>
     const OFFLINE_QUEUE_KEY = 'cgwb_offline_records_v1';
+    const OFFLINE_WELLS_QUEUE_KEY = 'cgwb_offline_wells_queue_v1';
     const WELLS_CACHE_PREFIX = 'cgwb_wells_cache_';
     const PROFILE_CACHE_KEY = 'cgwb_profile_cache_v1';
+    const OFFLINE_SESSION_KEY = 'cgwb_offline_session_v1';
 
     let projectWells = [];
     let currentDistanceMeters = null;
     let loggedInUserProject = 'ALL';
     let isSyncingQueue = false;
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
 
     function getOfflineQueue() {
       try {
@@ -541,6 +561,44 @@
       renderOfflineQueue();
     }
 
+    function getOfflineWellsQueue() {
+      try {
+        const raw = localStorage.getItem(OFFLINE_WELLS_QUEUE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveOfflineWellsQueue(queue) {
+      localStorage.setItem(OFFLINE_WELLS_QUEUE_KEY, JSON.stringify(queue));
+      renderOfflineQueue();
+    }
+
+    function getCachedWells(proj) {
+      try {
+        const raw = localStorage.getItem(`${WELLS_CACHE_PREFIX}${proj}`);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function setCachedWells(proj, wells) {
+      localStorage.setItem(`${WELLS_CACHE_PREFIX}${proj}`, JSON.stringify(Array.isArray(wells) ? wells : []));
+    }
+
+    function addWellToProjectCache(wellObj) {
+      const proj = (wellObj.project_name || '').trim();
+      if (!proj) return;
+      const existing = getCachedWells(proj);
+      const filtered = existing.filter(w => String(w.well_id || '').toLowerCase() !== String(wellObj.well_id || '').toLowerCase());
+      filtered.unshift(wellObj);
+      setCachedWells(proj, filtered);
+    }
+
     function updateNetworkBadge() {
       const badge = document.getElementById('netStatusBadge');
       if (navigator.onLine) {
@@ -553,29 +611,43 @@
     }
 
     function renderOfflineQueue() {
-      const queue = getOfflineQueue();
-      const pending = queue.filter(item => item.status !== 'synced');
+      const recordQueue = getOfflineQueue();
+      const wellQueue = getOfflineWellsQueue();
+      const pendingRecords = recordQueue.filter(item => item.status !== 'synced');
+      const pendingWells = wellQueue.filter(item => item.status !== 'synced');
+      const totalPending = pendingRecords.length + pendingWells.length;
+
       const badge = document.getElementById('pendingCountBadge');
       const listEl = document.getElementById('offlineQueueList');
 
-      badge.textContent = `${pending.length} Pending`;
-      badge.className = pending.length > 0 ? 'badge bg-danger ms-1' : 'badge bg-success ms-1';
+      badge.textContent = `${totalPending} Pending`;
+      badge.className = totalPending > 0 ? 'badge bg-danger ms-1' : 'badge bg-success ms-1';
 
-      if (queue.length === 0) {
+      const combined = [
+        ...wellQueue.map(w => ({ kind: 'well', savedAt: w.savedAt, status: w.status, lastError: w.lastError, payload: w.payload })),
+        ...recordQueue.map(r => ({ kind: 'record', savedAt: r.savedAt, status: r.status, lastError: r.lastError, payload: r.payload }))
+      ].sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || ''));
+
+      if (combined.length === 0) {
         listEl.innerHTML = '<span class="text-muted">No offline records in queue.</span>';
         return;
       }
 
-      listEl.innerHTML = queue.slice().reverse().slice(0, 10).map(item => {
+      listEl.innerHTML = combined.slice(0, 12).map(item => {
         const isSynced = item.status === 'synced';
         const statusBadge = isSynced
           ? '<span class="badge bg-success">Synced</span>'
           : '<span class="badge bg-warning text-dark">Pending Sync</span>';
+
+        const summaryText = item.kind === 'well'
+          ? `<strong>${escapeHtml(item.payload.project_name)}</strong> • New Well: <strong>${escapeHtml(item.payload.well_id)}</strong> (${escapeHtml(item.payload.village || '')}, ${escapeHtml(item.payload.district || '')})`
+          : `<strong>${escapeHtml(item.payload.project_name)}</strong> • Well: <strong>${escapeHtml(item.payload.well_id)}</strong> • WL: <strong>${escapeHtml(item.payload.water_level)}m</strong>`;
+
         return `
           <div class="d-flex justify-content-between align-items-center border rounded-3 px-3 py-2 mb-2 bg-light gap-2">
             <div>
-              <strong>${item.payload.project_name}</strong> • Well: <strong>${item.payload.well_id}</strong> • WL: <strong>${item.payload.water_level}m</strong>
-              <div class="text-muted" style="font-size:0.75rem;">Saved: ${item.savedAt} ${item.lastError ? '• ' + item.lastError : ''}</div>
+              ${summaryText}
+              <div class="text-muted" style="font-size:0.75rem;">Saved: ${escapeHtml(item.savedAt)} ${item.lastError ? '• ' + escapeHtml(item.lastError) : ''}</div>
             </div>
             <div class="flex-shrink-0">${statusBadge}</div>
           </div>
@@ -585,14 +657,16 @@
 
     async function syncOfflineQueue(showManualFeedback = false) {
       if (isSyncingQueue) return;
-      const queue = getOfflineQueue();
-      const pendingItems = queue.filter(item => item.status !== 'synced');
+      const wellQueue = getOfflineWellsQueue();
+      const recordQueue = getOfflineQueue();
+      const pendingWells = wellQueue.filter(item => item.status !== 'synced');
+      const pendingRecords = recordQueue.filter(item => item.status !== 'synced');
       const syncBox = document.getElementById('syncAlertBox');
 
-      if (pendingItems.length === 0) {
+      if (pendingWells.length === 0 && pendingRecords.length === 0) {
         if (showManualFeedback) {
           syncBox.className = 'alert alert-info py-2 px-3 small fw-bold mb-2';
-          syncBox.textContent = 'Sabhi offline records pehle se sync ho chuke hain.';
+          syncBox.textContent = 'Sabhi offline records aur naye wells pehle se sync ho chuke hain.';
           syncBox.classList.remove('d-none');
         }
         return;
@@ -601,55 +675,94 @@
       if (!navigator.onLine) {
         if (showManualFeedback) {
           syncBox.className = 'alert alert-warning py-2 px-3 small fw-bold mb-2';
-          syncBox.textContent = `Abhi net OFF hai (${pendingItems.length} records pending). Net aate hi automatic sync honge.`;
+          syncBox.textContent = `Abhi net OFF hai (${pendingWells.length + pendingRecords.length} items pending). Net aate hi automatic sync honge.`;
           syncBox.classList.remove('d-none');
         }
         return;
       }
 
       isSyncingQueue = true;
-      let syncedCount = 0;
+      let syncedWells = 0;
+      let syncedRecords = 0;
 
-      for (const item of queue) {
-        if (item.status === 'synced') continue;
+      for (const wItem of wellQueue) {
+        if (wItem.status === 'synced') continue;
         try {
-          const res = await fetch('/api/submit-record', {
+          const res = await fetch('/api/create-well', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(item.payload)
+            body: JSON.stringify(wItem.payload)
           });
           if (!res.ok) {
-            item.lastError = `Server status ${res.status}`;
+            wItem.lastError = `Server status ${res.status}`;
             continue;
           }
           const data = await res.json();
           if (data.success) {
-            item.status = 'synced';
-            item.lastError = '';
-            syncedCount += 1;
+            wItem.status = 'synced';
+            wItem.lastError = '';
+            syncedWells += 1;
           } else {
-            item.lastError = data.message || 'Server rejected';
+            wItem.lastError = data.message || 'Well sync rejected';
           }
         } catch (err) {
-          item.lastError = 'Network interrupted';
+          wItem.lastError = 'Network interrupted';
           break;
         }
       }
 
-      // Keep recent synced items for visibility, remove old synced beyond 20
-      const pendingList = queue.filter(i => i.status !== 'synced');
-      const syncedList = queue.filter(i => i.status === 'synced').slice(-20);
-      saveOfflineQueue([...syncedList, ...pendingList]);
+      for (const rItem of recordQueue) {
+        if (rItem.status === 'synced') continue;
+        try {
+          const res = await fetch('/api/submit-record', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(rItem.payload)
+          });
+          if (!res.ok) {
+            rItem.lastError = `Server status ${res.status}`;
+            continue;
+          }
+          const data = await res.json();
+          if (data.success) {
+            rItem.status = 'synced';
+            rItem.lastError = '';
+            syncedRecords += 1;
+          } else {
+            rItem.lastError = data.message || 'Server rejected';
+          }
+        } catch (err) {
+          rItem.lastError = 'Network interrupted';
+          break;
+        }
+      }
+
+      saveOfflineWellsQueue([
+        ...wellQueue.filter(i => i.status === 'synced').slice(-20),
+        ...wellQueue.filter(i => i.status !== 'synced')
+      ]);
+
+      saveOfflineQueue([
+        ...recordQueue.filter(i => i.status === 'synced').slice(-20),
+        ...recordQueue.filter(i => i.status !== 'synced')
+      ]);
 
       isSyncingQueue = false;
 
-      if (syncedCount > 0) {
+      const totalSynced = syncedWells + syncedRecords;
+      if (totalSynced > 0) {
         syncBox.className = 'alert alert-success py-2 px-3 small fw-bold mb-2';
-        syncBox.textContent = `${syncedCount} offline record(s) automatically sync ho gaye!`;
+        syncBox.textContent = `${totalSynced} offline item(s) automatically Google Sheet mein sync ho gaye!`;
         syncBox.classList.remove('d-none');
+
+        const activeProj = document.getElementById('project_name').value;
+        const currentWellSel = document.getElementById('well_id').value;
+        if (!document.getElementById('formSection').classList.contains('d-none') && activeProj) {
+          await loadWellsForProject(activeProj, currentWellSel);
+        }
       } else if (showManualFeedback) {
         syncBox.className = 'alert alert-warning py-2 px-3 small fw-bold mb-2';
-        syncBox.textContent = 'Sync complete nahi ho paya; net connection check karein.';
+        syncBox.textContent = 'Sync complete nahi ho paya; net connection ya login session check karein.';
         syncBox.classList.remove('d-none');
       }
     }
@@ -683,7 +796,7 @@
 
       if (isNaN(tLat) || isNaN(tLon)) {
         statusBox.className = 'alert alert-info py-2 px-3 small mb-2 fw-bold';
-        statusBox.textContent = `Live GPS Captured (${uLat}, ${uLon}). Now select District, Taluka, Village & Well ID above.`;
+        statusBox.textContent = `Live GPS Captured (${uLat}, ${uLon}). Now select District, Taluka, Village & Well ID from dropdowns above.`;
         currentDistanceMeters = null;
         return;
       }
@@ -711,17 +824,18 @@
         });
         selectEl.value = loggedInUserProject;
         const projLabel = loggedInUserProject === 'GWMR' ? 'Ground Water Monitoring' : loggedInUserProject;
-        hintEl.textContent = `Assigned Project (${projLabel}): New Well ID will be automatically added to ${projLabel}.`;
+        hintEl.textContent = `Assigned Project (${projLabel}): New Well ID will be added to ${projLabel} and synced automatically.`;
       } else {
         Array.from(selectEl.options).forEach(opt => {
           opt.hidden = false;
           opt.disabled = false;
         });
-        hintEl.textContent = 'ALL Projects Access: Select any project to automatically add the new Well ID to that project.';
+        hintEl.textContent = 'ALL Projects Access: Select any project to add a new Well ID (works offline & syncs automatically).';
       }
     }
 
     function applyUserProfile(user) {
+      if (!user || typeof user !== 'object') return;
       loggedInUserProject = (user.assigned_project || 'ALL').trim();
       const displayName = user.full_name || user.username || 'User';
       document.getElementById('prof_name').textContent = displayName;
@@ -736,46 +850,97 @@
         const pName = w.getAttribute('data-proj').trim();
         if (loggedInUserProject !== 'ALL' && pName !== loggedInUserProject) {
           w.style.display = 'none';
+        } else {
+          w.style.display = '';
         }
       });
 
       configureUserWellProjectSelect();
     }
 
-    async function loadProfile() {
+    function loadCachedSessionFallback() {
       try {
         const cached = localStorage.getItem(PROFILE_CACHE_KEY);
         if (cached) {
           applyUserProfile(JSON.parse(cached));
+          return true;
         }
       } catch (e) {}
 
       try {
+        const sessRaw = localStorage.getItem(OFFLINE_SESSION_KEY);
+        if (sessRaw) {
+          const sess = JSON.parse(sessRaw);
+          if (sess && (sess.userData || sess.username)) {
+            const profileObj = sess.userData || {
+              username: sess.username,
+              full_name: sess.username,
+              role: sess.role || 'user',
+              assigned_project: 'ALL'
+            };
+            applyUserProfile(profileObj);
+            return true;
+          }
+        }
+      } catch (e) {}
+
+      return false;
+    }
+
+    async function loadProfile() {
+      const hadCache = loadCachedSessionFallback();
+
+      try {
         const res = await fetch('/api/me');
+        if (!res.ok) {
+          if (!hadCache && !navigator.onLine) {
+            window.location.href = '/login.html';
+          }
+          return;
+        }
         const user = await res.json();
-        localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(user));
-        applyUserProfile(user);
+        if (user && !user.error) {
+          localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(user));
+          applyUserProfile(user);
+        }
       } catch (e) {
-        // Offline mode uses cached profile
+        // Offline mode uses cached profile/session
       }
     }
 
-    function fillDatalist(listId, values) {
-      const unique = [...new Set(values.filter(Boolean))].sort();
-      const dl = document.getElementById(listId);
-      dl.innerHTML = unique.slice(0, 1500).map(v => `<option value="${v}"></option>`).join('');
+    function setSelectOptions(selectId, placeholder, values, selectedVal = '') {
+      const sel = document.getElementById(selectId);
+      const unique = [...new Set((values || []).filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b)));
+      sel.innerHTML = `<option value="">${escapeHtml(placeholder)}</option>` +
+        unique.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');
+
+      if (selectedVal && unique.includes(selectedVal)) {
+        sel.value = selectedVal;
+      } else {
+        sel.value = '';
+      }
     }
 
-    function fillWellIdDatalist(list) {
-      const dl = document.getElementById('wellIdList');
-      dl.innerHTML = list.slice(0, 1500).map(w =>
-        `<option value="${w.well_id}">${w.village || ''} | ${w.taluka || ''} | ${w.district || ''} (${w.well_type || ''})</option>`
-      ).join('');
+    function setWellIdSelectOptions(list, selectedWellId = '') {
+      const sel = document.getElementById('well_id');
+      const sorted = [...(list || [])].sort((a, b) => String(a.well_id || '').localeCompare(String(b.well_id || '')));
+      sel.innerHTML = `<option value="">-- Select Well ID (${sorted.length} available) --</option>` +
+        sorted.map(w => {
+          const locParts = [w.well_id, w.village, w.taluka, w.district].filter(Boolean).join(' • ');
+          return `<option value="${escapeHtml(w.well_id)}">${escapeHtml(locParts)}</option>`;
+        }).join('');
+
+      if (selectedWellId && sorted.some(w => String(w.well_id).toLowerCase() === String(selectedWellId).toLowerCase())) {
+        const match = sorted.find(w => String(w.well_id).toLowerCase() === String(selectedWellId).toLowerCase());
+        sel.value = match.well_id;
+      } else {
+        sel.value = '';
+      }
     }
 
     function populateWellsUI(wellsList, autoSelectWellId = '', isFromCache = false) {
       const badge = document.getElementById('metaCountBadge');
-      projectWells = wellsList || [];
+      projectWells = Array.isArray(wellsList) ? wellsList : [];
 
       if (projectWells.length === 0) {
         badge.className = 'badge bg-danger';
@@ -785,89 +950,113 @@
         badge.textContent = isFromCache ? `${projectWells.length} Wells (Offline Cache)` : `${projectWells.length} Wells Loaded`;
       }
 
-      ['district', 'taluka', 'village', 'well_type', 'well_id'].forEach(id => {
-        document.getElementById(id).value = '';
-      });
-
-      fillDatalist('districtList', projectWells.map(w => w.district));
-      fillDatalist('talukaList', projectWells.map(w => w.taluka));
-      fillDatalist('villageList', projectWells.map(w => w.village));
-      fillDatalist('wellTypeList', projectWells.map(w => w.well_type));
-      fillWellIdDatalist(projectWells);
+      setSelectOptions('district', '-- Select District --', projectWells.map(w => w.district));
+      setSelectOptions('taluka', '-- Select Taluka --', projectWells.map(w => w.taluka));
+      setSelectOptions('village', '-- Select Village --', projectWells.map(w => w.village));
+      setSelectOptions('well_type', '-- Select Well Type --', projectWells.map(w => w.well_type));
+      setWellIdSelectOptions(projectWells);
       clearCoords();
 
       if (autoSelectWellId) {
-        document.getElementById('well_id').value = autoSelectWellId;
-        onWellIdSelect();
+        const targetWell = projectWells.find(w => String(w.well_id || '').toLowerCase() === String(autoSelectWellId).toLowerCase());
+        if (targetWell) {
+          setSelectOptions('district', '-- Select District --', projectWells.map(w => w.district), targetWell.district);
+          const dList = projectWells.filter(w => w.district === targetWell.district);
+          setSelectOptions('taluka', '-- Select Taluka --', dList.map(w => w.taluka), targetWell.taluka);
+          const tList = dList.filter(w => w.taluka === targetWell.taluka);
+          setSelectOptions('village', '-- Select Village --', tList.map(w => w.village), targetWell.village);
+          const vList = tList.filter(w => w.village === targetWell.village);
+          setSelectOptions('well_type', '-- Select Well Type --', vList.map(w => w.well_type), targetWell.well_type);
+          const wtList = vList.filter(w => w.well_type === targetWell.well_type);
+          setWellIdSelectOptions(wtList, targetWell.well_id);
+          onWellIdSelect();
+        }
       }
     }
 
     async function loadWellsForProject(proj, autoSelectWellId = '') {
       const badge = document.getElementById('metaCountBadge');
       badge.textContent = 'Loading...';
-      const cacheKey = `${WELLS_CACHE_PREFIX}${proj}`;
+
+      const pendingWellsForProj = getOfflineWellsQueue()
+        .filter(item => item.status !== 'synced' && item.payload && item.payload.project_name === proj)
+        .map(item => item.payload);
 
       try {
         const res = await fetch(`/api/wells?project=${encodeURIComponent(proj)}`);
+        if (!res.ok) throw new Error('Failed to fetch wells');
         const data = await res.json();
-        localStorage.setItem(cacheKey, JSON.stringify(data));
-        populateWellsUI(data, autoSelectWellId, false);
+        const serverList = Array.isArray(data) ? data : [];
+
+        const mergedMap = new Map();
+        pendingWellsForProj.forEach(w => mergedMap.set(String(w.well_id || '').toLowerCase(), w));
+        serverList.forEach(w => {
+          const key = String(w.well_id || '').toLowerCase();
+          if (!mergedMap.has(key)) mergedMap.set(key, w);
+        });
+
+        const mergedList = Array.from(mergedMap.values());
+        setCachedWells(proj, mergedList);
+        populateWellsUI(mergedList, autoSelectWellId, false);
       } catch (e) {
-        try {
-          const cachedRaw = localStorage.getItem(cacheKey);
-          if (cachedRaw) {
-            populateWellsUI(JSON.parse(cachedRaw), autoSelectWellId, true);
-            return;
-          }
-        } catch (err) {}
+        const cachedList = getCachedWells(proj);
+        const mergedMap = new Map();
+        cachedList.forEach(w => mergedMap.set(String(w.well_id || '').toLowerCase(), w));
+        pendingWellsForProj.forEach(w => mergedMap.set(String(w.well_id || '').toLowerCase(), w));
+
+        const mergedList = Array.from(mergedMap.values());
+        if (mergedList.length > 0) {
+          populateWellsUI(mergedList, autoSelectWellId, true);
+          return;
+        }
         badge.className = 'badge bg-warning text-dark';
         badge.textContent = 'Offline - Cache nahi mila';
       }
     }
 
     function onDistrictChange() {
-      const dist = document.getElementById('district').value.trim().toLowerCase();
+      const dist = document.getElementById('district').value;
       const filtered = dist
-        ? projectWells.filter(w => w.district.toLowerCase().includes(dist))
+        ? projectWells.filter(w => w.district === dist)
         : projectWells;
 
-      fillDatalist('talukaList', filtered.map(w => w.taluka));
-      fillDatalist('villageList', filtered.map(w => w.village));
-      fillDatalist('wellTypeList', filtered.map(w => w.well_type));
-      fillWellIdDatalist(filtered);
+      setSelectOptions('taluka', '-- Select Taluka --', filtered.map(w => w.taluka));
+      setSelectOptions('village', '-- Select Village --', filtered.map(w => w.village));
+      setSelectOptions('well_type', '-- Select Well Type --', filtered.map(w => w.well_type));
+      setWellIdSelectOptions(filtered);
       clearCoords();
     }
 
     function onTalukaChange() {
-      const dist = document.getElementById('district').value.trim().toLowerCase();
-      const tal = document.getElementById('taluka').value.trim().toLowerCase();
+      const dist = document.getElementById('district').value;
+      const tal = document.getElementById('taluka').value;
       const filtered = projectWells.filter(w =>
-        (!dist || w.district.toLowerCase().includes(dist)) &&
-        (!tal || w.taluka.toLowerCase().includes(tal))
+        (!dist || w.district === dist) &&
+        (!tal || w.taluka === tal)
       );
 
-      fillDatalist('villageList', filtered.map(w => w.village));
-      fillDatalist('wellTypeList', filtered.map(w => w.well_type));
-      fillWellIdDatalist(filtered);
+      setSelectOptions('village', '-- Select Village --', filtered.map(w => w.village));
+      setSelectOptions('well_type', '-- Select Well Type --', filtered.map(w => w.well_type));
+      setWellIdSelectOptions(filtered);
       clearCoords();
     }
 
     function onVillageChange() {
-      const dist = document.getElementById('district').value.trim().toLowerCase();
-      const tal = document.getElementById('taluka').value.trim().toLowerCase();
-      const vil = document.getElementById('village').value.trim().toLowerCase();
+      const dist = document.getElementById('district').value;
+      const tal = document.getElementById('taluka').value;
+      const vil = document.getElementById('village').value;
       const filtered = projectWells.filter(w =>
-        (!dist || w.district.toLowerCase().includes(dist)) &&
-        (!tal || w.taluka.toLowerCase().includes(tal)) &&
-        (!vil || w.village.toLowerCase().includes(vil))
+        (!dist || w.district === dist) &&
+        (!tal || w.taluka === tal) &&
+        (!vil || w.village === vil)
       );
 
-      fillDatalist('wellTypeList', filtered.map(w => w.well_type));
-      fillWellIdDatalist(filtered);
+      setSelectOptions('well_type', '-- Select Well Type --', filtered.map(w => w.well_type));
+      setWellIdSelectOptions(filtered);
 
       if (filtered.length === 1) {
-        document.getElementById('well_type').value = filtered[0].well_type;
-        document.getElementById('well_id').value = filtered[0].well_id;
+        setSelectOptions('well_type', '-- Select Well Type --', filtered.map(w => w.well_type), filtered[0].well_type);
+        setWellIdSelectOptions(filtered, filtered[0].well_id);
         onWellIdSelect();
       } else {
         clearCoords();
@@ -875,33 +1064,39 @@
     }
 
     function onWellTypeChange() {
-      const dist = document.getElementById('district').value.trim().toLowerCase();
-      const tal = document.getElementById('taluka').value.trim().toLowerCase();
-      const vil = document.getElementById('village').value.trim().toLowerCase();
-      const wt = document.getElementById('well_type').value.trim().toLowerCase();
+      const dist = document.getElementById('district').value;
+      const tal = document.getElementById('taluka').value;
+      const vil = document.getElementById('village').value;
+      const wt = document.getElementById('well_type').value;
       const filtered = projectWells.filter(w =>
-        (!dist || w.district.toLowerCase().includes(dist)) &&
-        (!tal || w.taluka.toLowerCase().includes(tal)) &&
-        (!vil || w.village.toLowerCase().includes(vil)) &&
-        (!wt || w.well_type.toLowerCase().includes(wt))
+        (!dist || w.district === dist) &&
+        (!tal || w.taluka === tal) &&
+        (!vil || w.village === vil) &&
+        (!wt || w.well_type === wt)
       );
 
-      fillWellIdDatalist(filtered);
+      setWellIdSelectOptions(filtered);
       if (filtered.length === 1) {
-        document.getElementById('well_id').value = filtered[0].well_id;
+        setWellIdSelectOptions(filtered, filtered[0].well_id);
         onWellIdSelect();
+      } else {
+        clearCoords();
       }
     }
 
     function onWellIdSelect() {
       const wId = document.getElementById('well_id').value.trim();
-      const well = projectWells.find(w => w.well_id.toLowerCase() === wId.toLowerCase());
+      const well = projectWells.find(w => String(w.well_id || '').toLowerCase() === wId.toLowerCase());
       if (well) {
-        document.getElementById('district').value = well.district;
-        document.getElementById('taluka').value = well.taluka;
-        document.getElementById('village').value = well.village;
-        document.getElementById('well_type').value = well.well_type;
-        document.getElementById('well_id').value = well.well_id;
+        setSelectOptions('district', '-- Select District --', projectWells.map(w => w.district), well.district);
+        const dList = projectWells.filter(w => w.district === well.district);
+        setSelectOptions('taluka', '-- Select Taluka --', dList.map(w => w.taluka), well.taluka);
+        const tList = dList.filter(w => w.taluka === well.taluka);
+        setSelectOptions('village', '-- Select Village --', tList.map(w => w.village), well.village);
+        const vList = tList.filter(w => w.village === well.village);
+        setSelectOptions('well_type', '-- Select Well Type --', vList.map(w => w.well_type), well.well_type);
+        const wtList = vList.filter(w => w.well_type === well.well_type);
+        setWellIdSelectOptions(wtList, well.well_id);
 
         document.getElementById('target_lat').value = well.latitude;
         document.getElementById('target_lon').value = well.longitude;
@@ -986,56 +1181,90 @@
       document.getElementById('formSection').scrollIntoView({ behavior: 'smooth' });
     }
 
+    function saveWellOffline(payload, reasonText) {
+      const queue = getOfflineWellsQueue();
+      queue.push({
+        id: 'well_off_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        savedAt: new Date().toLocaleString(),
+        status: 'pending',
+        lastError: reasonText || '',
+        payload
+      });
+      saveOfflineWellsQueue(queue);
+      addWellToProjectCache(payload);
+    }
+
     document.getElementById('userCreateWellForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const alertBox = document.getElementById('userWellAlert');
-      if (!navigator.onLine) {
-        alertBox.className = 'alert alert-warning fw-bold';
-        alertBox.textContent = 'Naya Well ID create karne ke liye internet zaroori hai. Field data entry offline kaam karti hai.';
-        alertBox.classList.remove('d-none');
-        return;
-      }
 
       const payload = {
-        project_name: document.getElementById('uw_project').value,
-        well_id: document.getElementById('uw_well_id').value,
-        district: document.getElementById('uw_district').value,
-        taluka: document.getElementById('uw_taluka').value,
-        village: document.getElementById('uw_village').value,
-        well_type: document.getElementById('uw_well_type').value,
-        latitude: document.getElementById('uw_lat').value,
-        longitude: document.getElementById('uw_lon').value
+        project_name: document.getElementById('uw_project').value.trim(),
+        well_id: document.getElementById('uw_well_id').value.trim(),
+        district: document.getElementById('uw_district').value.trim(),
+        taluka: document.getElementById('uw_taluka').value.trim(),
+        village: document.getElementById('uw_village').value.trim(),
+        well_type: document.getElementById('uw_well_type').value.trim() || 'Bore Well',
+        latitude: document.getElementById('uw_lat').value.trim(),
+        longitude: document.getElementById('uw_lon').value.trim()
       };
 
-      const res = await fetch('/api/create-well', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json();
-
-      if (data.success) {
-        alertBox.className = 'alert alert-success fw-bold';
-        alertBox.textContent = data.message;
+      if (!navigator.onLine) {
+        saveWellOffline(payload, 'Saved offline (No internet)');
+        alertBox.className = 'alert alert-warning fw-bold';
+        alertBox.textContent = `Net OFF hai: Well "${payload.well_id}" offline save ho gaya hai! Dropdown mein turant mil jayega aur net aate hi automatic Google Sheet mein sync ho jayega.`;
         alertBox.classList.remove('d-none');
-
-        const createdProj = data.well ? data.well.project_name : payload.project_name;
-        const createdWellId = data.well ? data.well.well_id : payload.well_id.trim();
 
         document.getElementById('userCreateWellForm').reset();
         document.getElementById('uw_well_type').value = 'Bore Well';
         configureUserWellProjectSelect();
         if (loggedInUserProject === 'ALL') {
-          document.getElementById('uw_project').value = createdProj;
+          document.getElementById('uw_project').value = payload.project_name;
         }
 
         const activeFormProj = document.getElementById('project_name').value;
-        if (!document.getElementById('formSection').classList.contains('d-none') && activeFormProj === createdProj) {
-          await loadWellsForProject(createdProj, createdWellId);
+        if (!document.getElementById('formSection').classList.contains('d-none') && activeFormProj === payload.project_name) {
+          await loadWellsForProject(payload.project_name, payload.well_id);
         }
-      } else {
-        alertBox.className = 'alert alert-danger fw-bold';
-        alertBox.textContent = data.message;
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/create-well', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+
+        if (data.success) {
+          alertBox.className = 'alert alert-success fw-bold';
+          alertBox.textContent = data.message;
+          alertBox.classList.remove('d-none');
+
+          const createdProj = data.well ? data.well.project_name : payload.project_name;
+          const createdWellId = data.well ? data.well.well_id : payload.well_id;
+
+          document.getElementById('userCreateWellForm').reset();
+          document.getElementById('uw_well_type').value = 'Bore Well';
+          configureUserWellProjectSelect();
+          if (loggedInUserProject === 'ALL') {
+            document.getElementById('uw_project').value = createdProj;
+          }
+
+          const activeFormProj = document.getElementById('project_name').value;
+          if (!document.getElementById('formSection').classList.contains('d-none') && activeFormProj === createdProj) {
+            await loadWellsForProject(createdProj, createdWellId);
+          }
+        } else {
+          alertBox.className = 'alert alert-danger fw-bold';
+          alertBox.textContent = data.message;
+          alertBox.classList.remove('d-none');
+        }
+      } catch (err) {
+        saveWellOffline(payload, 'Saved offline (Network unreachable)');
+        alertBox.className = 'alert alert-warning fw-bold';
+        alertBox.textContent = `Network nahi mila: Well "${payload.well_id}" offline save ho gaya hai! Net aate hi automatic sync ho jayega.`;
         alertBox.classList.remove('d-none');
       }
     });
@@ -1092,8 +1321,8 @@
 
       if (!navigator.onLine) {
         savePayloadOffline(payload, 'Saved offline (No internet)');
-        msgBox.className = 'alert alert-warning fw-bold';
-        msgBox.textContent = 'Net OFF hai: Data offline save ho gaya hai! Jaise hi net ON hoga, automatic submit ho jayega.';
+        msgBox.className = 'alert alert-success fw-bold';
+        msgBox.textContent = 'Data Submitted! (Offline mode mein save ho gaya hai—net aate hi automatic Google Sheet mein sync ho jayega.)';
         msgBox.classList.remove('d-none');
         document.getElementById('recordForm').reset();
         document.getElementById('project_name').value = payload.project_name;
@@ -1125,8 +1354,8 @@
         }
       } catch (err) {
         savePayloadOffline(payload, 'Saved offline (Network unreachable)');
-        msgBox.className = 'alert alert-warning fw-bold';
-        msgBox.textContent = 'Network nahi mila: Data offline save ho gaya hai! Net aate hi automatic submit ho jayega.';
+        msgBox.className = 'alert alert-success fw-bold';
+        msgBox.textContent = 'Data Submitted! (Offline queue mein save ho gaya hai—net aate hi automatic Google Sheet mein sync ho jayega.)';
         msgBox.classList.remove('d-none');
         document.getElementById('recordForm').reset();
         document.getElementById('project_name').value = payload.project_name;
