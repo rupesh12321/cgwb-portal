@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.onrender.cgwb_portal.twa",
+        "sha256_cert_fingerprints": ["0B:5B:32:B6:B3:2B:BF:59:B1:33:5F:95:14:B3:61:66:76:4B:2B:27:57:BB:CF:F1:2C:41:56:C0:4E:BA:11:12"]
+      }
+    }]
