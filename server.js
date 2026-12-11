@@ -528,7 +528,6 @@ app.get('/api/users', checkAuth('admin'), async (req, res) => {
   }
 });
 
-// Helper: Check if Well ID already exists anywhere across all projects, Google Sheet & meta sheets
 async function findExistingWellId(wellIdToCheck) {
   const target = String(wellIdToCheck || '').trim().toLowerCase();
   if (!target) return null;
@@ -565,7 +564,6 @@ async function findExistingWellId(wellIdToCheck) {
 
 const VALID_PROJECTS = ['PIB', 'NHP', 'GWMR', 'NAQUIM'];
 
-// Admin & Logged-in User: Create a new Well ID with project assignment & global uniqueness check
 app.post('/api/create-well', checkLoggedIn, async (req, res) => {
   try {
     const { project_name, well_id, district, taluka, village, well_type, latitude, longitude } =
