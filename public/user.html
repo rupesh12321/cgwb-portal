@@ -212,6 +212,20 @@
       font-size: 0.82rem;
     }
 
+    .well-launcher-card {
+      cursor: pointer;
+      background: linear-gradient(135deg, #ffffff 0%, #eff6ff 100%);
+      border: 1.5px solid #93c5fd;
+      border-radius: 18px;
+      box-shadow: 0 8px 20px rgba(2, 132, 199, 0.12);
+      transition: transform 0.18s ease, box-shadow 0.2s ease;
+    }
+
+    .well-launcher-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 24px rgba(2, 132, 199, 0.18);
+    }
+
     .app-section-card {
       background: #ffffff;
       border: 1px solid #dbeafe;
@@ -424,18 +438,31 @@
       <div class="col-md-3 col-6 proj-card-wrapper" data-proj="NAQUIM">
         <div class="card project-card card-naquim h-100 p-3 text-center" onclick="openProjectForm('NAQUIM', 'NAQUIM')">
           <div class="proj-icon-badge">NQ</div>
-          <h5 class="text-bold fw-bold mb-1" style="color: #6b21a8;">NAQUIM</h5>
+          <h5 class="fw-bold mb-1" style="color: #6b21a8;">NAQUIM</h5>
           <p class="text-muted small mb-3">National Aquifer Mapping</p>
           <button type="button" class="btn btn-card w-100 mt-auto">Open Form →</button>
         </div>
       </div>
     </div>
 
-    <!-- Create Well ID -->
-    <div class="app-section-card mb-4">
-      <div class="card-header-strip">
-        <h5 class="fw-bold text-primary mb-1" style="font-size:1.05rem;">+ Create New Well ID</h5>
-        <p class="text-muted small mb-0" id="userWellHint">Select project and fill site details to add a new Well ID directly into that project (works offline &amp; syncs automatically).</p>
+    <!-- Collapsible Create Well ID Card (Closed by default) -->
+    <div class="well-launcher-card p-3 p-md-4 mb-3" role="button" tabindex="0" onclick="toggleCreateWellForm()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCreateWellForm();}">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div class="d-flex align-items-center gap-3">
+          <div class="proj-icon-badge mb-0" style="background:linear-gradient(135deg,#0369a1,#0284c7);box-shadow:0 6px 14px rgba(2,132,199,0.28);">+W</div>
+          <div>
+            <h5 class="fw-bold text-primary mb-1" style="font-size:1.05rem;">Create New Well ID</h5>
+            <p class="text-muted small mb-0" id="userWellHint">Click card to open Well ID creation form (works offline &amp; syncs automatically).</p>
+          </div>
+        </div>
+        <button type="button" id="toggleWellCardBtn" class="btn btn-primary fw-bold px-3" style="border-radius:10px;">Open Card +</button>
+      </div>
+    </div>
+
+    <div id="createWellSection" class="app-section-card mb-4 d-none" style="border:2px solid #0284c7;">
+      <div class="card-header-strip d-flex justify-content-between align-items-center gap-2">
+        <h6 class="fw-bold text-primary mb-0">New Well ID Form</h6>
+        <button type="button" class="btn btn-sm btn-outline-secondary fw-bold" onclick="toggleCreateWellForm(false)">Hide</button>
       </div>
       <div class="p-3 p-md-4">
         <div id="userWellAlert" class="alert d-none fw-bold"></div>
@@ -630,6 +657,24 @@
 
     function getProjectDisplayName(projCode) {
       return projCode === 'GWMR' ? 'Ground Water Monitoring' : projCode;
+    }
+
+    function toggleCreateWellForm(forceState = null) {
+      const section = document.getElementById('createWellSection');
+      const btn = document.getElementById('toggleWellCardBtn');
+      if (!section || !btn) return;
+
+      const isCurrentlyHidden = section.classList.contains('d-none');
+      const shouldOpen = forceState === null ? isCurrentlyHidden : Boolean(forceState);
+
+      if (shouldOpen) {
+        section.classList.remove('d-none');
+        btn.textContent = 'Close -';
+        section.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      } else {
+        section.classList.add('d-none');
+        btn.textContent = 'Open Card +';
+      }
     }
 
     function showLoader(message = 'Processing...') {
@@ -939,13 +984,13 @@
         });
         selectEl.value = loggedInUserProject;
         const projLabel = getProjectDisplayName(loggedInUserProject);
-        hintEl.textContent = `Assigned Project (${projLabel}): New Well ID will be added to ${projLabel} and synced automatically.`;
+        hintEl.textContent = `Assigned Project (${projLabel}): Click card to add a new Well ID (syncs automatically).`;
       } else {
         Array.from(selectEl.options).forEach(opt => {
           opt.hidden = false;
           opt.disabled = false;
         });
-        hintEl.textContent = 'ALL Projects Access: Select any project to add a new Well ID (works offline & syncs automatically).';
+        hintEl.textContent = 'Click card to open Well ID creation form (works offline & syncs automatically).';
       }
     }
 
