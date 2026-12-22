@@ -424,7 +424,7 @@
       <div class="col-md-3 col-6 proj-card-wrapper" data-proj="NAQUIM">
         <div class="card project-card card-naquim h-100 p-3 text-center" onclick="openProjectForm('NAQUIM', 'NAQUIM')">
           <div class="proj-icon-badge">NQ</div>
-          <h5 class="fw-bold mb-1" style="color: #6b21a8;">NAQUIM</h5>
+          <h5 class="text-bold fw-bold mb-1" style="color: #6b21a8;">NAQUIM</h5>
           <p class="text-muted small mb-3">National Aquifer Mapping</p>
           <button type="button" class="btn btn-card w-100 mt-auto">Open Form →</button>
         </div>
@@ -494,7 +494,7 @@
     <div id="formSection" class="app-section-card mb-5 d-none" style="border:2px solid #0284c7;">
       <div class="card-header-strip d-flex justify-content-between align-items-center gap-2" style="background:linear-gradient(135deg,#062b52,#0284c7);color:#fff;">
         <h5 class="mb-0 fw-bold" style="font-size:1.05rem;">Field Data Entry — <span id="selectedProjectTitle" class="badge bg-warning text-dark"></span></h5>
-        <button class="btn btn-sm btn-light fw-bold flex-shrink-0" onclick="closeForm()">Close</button>
+        <button id="closeFormBtn" type="button" class="btn btn-sm btn-light fw-bold flex-shrink-0" onclick="closeForm()">Close</button>
       </div>
 
       <div class="p-3 p-md-4">
@@ -626,6 +626,11 @@
     let currentDistanceMeters = null;
     let loggedInUserProject = 'ALL';
     let isSyncingQueue = false;
+    let autoOpenedAssignedProject = '';
+
+    function getProjectDisplayName(projCode) {
+      return projCode === 'GWMR' ? 'Ground Water Monitoring' : projCode;
+    }
 
     function showLoader(message = 'Processing...') {
       const el = document.getElementById('cgwbCenterLoader');
@@ -933,7 +938,7 @@
           opt.disabled = opt.value !== loggedInUserProject;
         });
         selectEl.value = loggedInUserProject;
-        const projLabel = loggedInUserProject === 'GWMR' ? 'Ground Water Monitoring' : loggedInUserProject;
+        const projLabel = getProjectDisplayName(loggedInUserProject);
         hintEl.textContent = `Assigned Project (${projLabel}): New Well ID will be added to ${projLabel} and synced automatically.`;
       } else {
         Array.from(selectEl.options).forEach(opt => {
@@ -946,18 +951,18 @@
 
     function applyUserProfile(user) {
       if (!user || typeof user !== 'object') return;
-      loggedInUserProject = (user.assigned_project || 'ALL').trim();
+      loggedInUserProject = (user.assigned_project || 'ALL').trim().toUpperCase();
       const displayName = user.full_name || user.username || 'User';
       document.getElementById('prof_name').textContent = displayName;
       document.getElementById('prof_avatar').textContent = displayName.charAt(0).toUpperCase();
       document.getElementById('prof_designation').textContent = user.designation || 'CGWB User';
       document.getElementById('prof_email').textContent = user.email || '-';
       document.getElementById('prof_mobile').textContent = user.mobile || '-';
-      document.getElementById('prof_project').textContent = loggedInUserProject === 'GWMR' ? 'Ground Water Monitoring' : loggedInUserProject;
+      document.getElementById('prof_project').textContent = getProjectDisplayName(loggedInUserProject);
 
       const wrappers = document.querySelectorAll('.proj-card-wrapper');
       wrappers.forEach(w => {
-        const pName = w.getAttribute('data-proj').trim();
+        const pName = w.getAttribute('data-proj').trim().toUpperCase();
         if (loggedInUserProject !== 'ALL' && pName !== loggedInUserProject) {
           w.style.display = 'none';
         } else {
@@ -966,6 +971,17 @@
       });
 
       configureUserWellProjectSelect();
+
+      const closeBtn = document.getElementById('closeFormBtn');
+      if (loggedInUserProject !== 'ALL' && ['PIB', 'NHP', 'GWMR', 'NAQUIM'].includes(loggedInUserProject)) {
+        if (closeBtn) closeBtn.textContent = 'Reset Form';
+        if (autoOpenedAssignedProject !== loggedInUserProject) {
+          autoOpenedAssignedProject = loggedInUserProject;
+          openProjectForm(loggedInUserProject, getProjectDisplayName(loggedInUserProject), '', false);
+        }
+      } else {
+        if (closeBtn) closeBtn.textContent = 'Close';
+      }
     }
 
     function loadCachedSessionFallback() {
@@ -1228,6 +1244,13 @@
     }
 
     function closeForm() {
+      if (loggedInUserProject !== 'ALL' && ['PIB', 'NHP', 'GWMR', 'NAQUIM'].includes(loggedInUserProject)) {
+        const activeProj = document.getElementById('project_name').value || loggedInUserProject;
+        document.getElementById('recordForm').reset();
+        document.getElementById('msgBox').classList.add('d-none');
+        openProjectForm(activeProj, getProjectDisplayName(activeProj), '', false);
+        return;
+      }
       document.getElementById('formSection').classList.add('d-none');
     }
 
@@ -1263,9 +1286,9 @@
       );
     }
 
-    function openProjectForm(projectCode, displayTitle, autoSelectWellId = '') {
+    function openProjectForm(projectCode, displayTitle, autoSelectWellId = '', shouldScroll = true) {
       document.getElementById('project_name').value = projectCode;
-      document.getElementById('selectedProjectTitle').textContent = displayTitle || projectCode;
+      document.getElementById('selectedProjectTitle').textContent = displayTitle || getProjectDisplayName(projectCode);
       document.getElementById('msgBox').classList.add('d-none');
       document.getElementById('target_lat').value = '';
       document.getElementById('target_lon').value = '';
@@ -1291,7 +1314,9 @@
       setCurrentDateTime();
       loadWellsForProject(projectCode, autoSelectWellId);
       fetchGPS();
-      document.getElementById('formSection').scrollIntoView({ behavior: 'smooth' });
+      if (shouldScroll) {
+        document.getElementById('formSection').scrollIntoView({ behavior: 'smooth' });
+      }
     }
 
     function saveWellOffline(payload, reasonText) {
