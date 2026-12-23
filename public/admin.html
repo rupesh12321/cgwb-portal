@@ -307,8 +307,11 @@
             </select>
           </div>
           <div class="col-md-3 col-12">
-            <label class="form-label small fw-bold text-secondary">Well ID *</label>
-            <input type="text" id="w_well_id" class="form-control" placeholder="e.g. W201859075565999" required>
+            <label class="form-label small fw-bold text-secondary">Well ID (Auto DMS) *</label>
+            <div class="input-group">
+              <input type="text" id="w_well_id" class="form-control" placeholder="e.g. W195414077345601" required>
+              <button type="button" class="btn btn-outline-secondary fw-bold" onclick="autoFillAdminWellId(true)">Auto</button>
+            </div>
           </div>
           <div class="col-md-3 col-12">
             <label class="form-label small fw-bold text-secondary">District *</label>
@@ -516,6 +519,28 @@
         .replace(/'/g, '&#039;');
     }
 
+    function toDmsPart(val, degDigits) {
+      const num = Number(val);
+      if (Number.isNaN(num)) return '';
+      const abs = Math.abs(num);
+      const deg = Math.floor(abs);
+      const remMin = (abs - deg) * 60;
+      const min = Math.floor(remMin);
+      const sec = Math.round((remMin - min) * 60) % 60;
+      return (
+        String(deg).padStart(degDigits, '0') +
+        String(min).padStart(2, '0') +
+        String(sec).padStart(2, '0')
+      );
+    }
+
+    function generateDmsWellId(lat, lon, suffixNum = 1) {
+      const latDms = toDmsPart(lat, 2);
+      const lonDms = toDmsPart(lon, 3);
+      if (!latDms || !lonDms) return '';
+      return `W${latDms}${lonDms}${String(suffixNum).padStart(2, '0')}`;
+    }
+
     function getAdminQueue() {
       try {
         const raw = localStorage.getItem(ADMIN_QUEUE_KEY);
@@ -541,6 +566,44 @@
         status: 'pending'
       });
       saveAdminQueue(queue);
+    }
+
+    function getKnownWellIdSet() {
+      const set = new Set();
+      try {
+        const cachedRecords = JSON.parse(localStorage.getItem(ADMIN_RECORDS_CACHE) || '[]');
+        cachedRecords.forEach((r) => {
+          if (r && r.well_id) set.add(String(r.well_id).trim().toLowerCase());
+        });
+      } catch (_) {}
+
+      getAdminQueue().forEach((item) => {
+        if (item.actionType === 'create_well' && item.payload && item.payload.well_id) {
+          set.add(String(item.payload.well_id).trim().toLowerCase());
+        }
+      });
+      return set;
+    }
+
+    function autoFillAdminWellId(force = false) {
+      const latVal = document.getElementById('w_lat').value.trim();
+      const lonVal = document.getElementById('w_lon').value.trim();
+      const wellInput = document.getElementById('w_well_id');
+      if (!latVal || !lonVal) return;
+
+      if (!force && wellInput.dataset.manualEdited === 'true' && wellInput.value.trim()) {
+        return;
+      }
+
+      const known = getKnownWellIdSet();
+      for (let i = 1; i <= 99; i++) {
+        const candidate = generateDmsWellId(latVal, lonVal, i);
+        if (candidate && !known.has(candidate.toLowerCase())) {
+          wellInput.value = candidate;
+          wellInput.dataset.manualEdited = 'false';
+          return;
+        }
+      }
     }
 
     function renderAdminQueue() {
@@ -780,23 +843,44 @@
       setTimeout(hideLoader, 1500);
     }
 
+    document.getElementById('w_well_id').addEventListener('input', () => {
+      document.getElementById('w_well_id').dataset.manualEdited = 'true';
+    });
+    document.getElementById('w_lat').addEventListener('input', () => autoFillAdminWellId(false));
+    document.getElementById('w_lon').addEventListener('input', () => autoFillAdminWellId(false));
+
     document.getElementById('createWellForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const latVal = document.getElementById('w_lat').value.trim();
+      const lonVal = document.getElementById('w_lon').value.trim();
+      const rawWellId = document.getElementById('w_well_id').value.trim();
+      const finalWellId = rawWellId || generateDmsWellId(latVal, lonVal, 1);
+
+      if (!/^W\d{14,}$/i.test(finalWellId)) {
+        showAlert('danger', 'Well ID must start with W and follow DMS format (e.g. W195414077345601).');
+        return;
+      }
+      if (getKnownWellIdSet().has(finalWellId.toLowerCase())) {
+        showAlert('danger', `Duplicate Well ID blocked: "${finalWellId}" already exists in cache/queue.`);
+        return;
+      }
+
       const payload = {
         project_name: document.getElementById('w_project').value,
-        well_id: document.getElementById('w_well_id').value,
+        well_id: finalWellId,
         district: document.getElementById('w_district').value,
         taluka: document.getElementById('w_taluka').value,
         village: document.getElementById('w_village').value,
         well_type: document.getElementById('w_well_type').value,
-        latitude: document.getElementById('w_lat').value,
-        longitude: document.getElementById('w_lon').value
+        latitude: latVal,
+        longitude: lonVal
       };
 
       if (!navigator.onLine) {
         queueAdminAction('create_well', payload);
         showAlert('warning', `Offline mode: Well ID "${payload.well_id}" saved in queue and will sync when online.`);
         document.getElementById('createWellForm').reset();
+        document.getElementById('w_well_id').dataset.manualEdited = 'false';
         document.getElementById('w_well_type').value = 'Bore Well';
         return;
       }
@@ -812,6 +896,7 @@
         if (data.success) {
           showAlert('success', data.message);
           document.getElementById('createWellForm').reset();
+          document.getElementById('w_well_id').dataset.manualEdited = 'false';
           document.getElementById('w_well_type').value = 'Bore Well';
           await loadWellCounts();
         } else {
