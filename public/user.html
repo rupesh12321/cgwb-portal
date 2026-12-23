@@ -438,7 +438,7 @@
       <div class="col-md-3 col-6 proj-card-wrapper" data-proj="NAQUIM">
         <div class="card project-card card-naquim h-100 p-3 text-center" onclick="openProjectForm('NAQUIM', 'NAQUIM')">
           <div class="proj-icon-badge">NQ</div>
-          <h5 class="fw-bold mb-1" style="color: #6b21a8;">NAQUIM</h5>
+          <h5 class="text-bold mb-1 fw-bold" style="color: #6b21a8;">NAQUIM</h5>
           <p class="text-muted small mb-3">National Aquifer Mapping</p>
           <button type="button" class="btn btn-card w-100 mt-auto">Open Form →</button>
         </div>
@@ -550,8 +550,11 @@
           <!-- 2. Meta Sheet Dropdown Lists -->
           <div class="p-3 rounded-3 mb-3" style="background:#f0f9ff;border:1.5px solid #7dd3fc;">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-              <span class="fw-bold text-primary small">Site Selection (Dropdown List from Meta Sheet)</span>
-              <span id="metaCountBadge" class="badge bg-primary">Loading Meta Sheet...</span>
+              <span class="fw-bold text-primary small">Site Selection (Dropdown List from Google Sheet Meta)</span>
+              <div class="d-flex align-items-center gap-2">
+                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 fw-bold" onclick="refreshProjectWells()">Refresh</button>
+                <span id="metaCountBadge" class="badge bg-primary">Loading Meta Sheet...</span>
+              </div>
             </div>
 
             <div class="row g-2">
@@ -654,6 +657,7 @@
 
     let projectWells = [];
     let currentDistanceMeters = null;
+    let currentGpsAccuracyMeters = null;
     let loggedInUserProject = 'ALL';
     let isSyncingQueue = false;
     let autoOpenedAssignedProject = '';
@@ -722,6 +726,15 @@
         .replace(/"/g, '&quot;');
     }
 
+    async function safeParseJson(res) {
+      const text = await res.text();
+      try {
+        return JSON.parse(text);
+      } catch (_) {
+        return { success: false, message: `Server returned status ${res.status}.` };
+      }
+    }
+
     function getOfflineQueue() {
       try {
         const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
@@ -767,7 +780,7 @@
     }
 
     function addWellToProjectCache(wellObj) {
-      const proj = (wellObj.project_name || '').trim();
+      const proj = (wellObj.project_name || '').trim().toUpperCase();
       if (!proj) return;
       const existing = getCachedWells(proj);
       const filtered = existing.filter(w => String(w.well_id || '').toLowerCase() !== String(wellObj.well_id || '').toLowerCase());
@@ -784,7 +797,7 @@
         if (w && w.well_id) set.add(String(w.well_id).trim().toLowerCase());
       });
       getOfflineWellsQueue().forEach(item => {
-        if (item.payload && item.payload.well_id) {
+        if (item.status !== 'synced' && item.payload && item.payload.well_id) {
           set.add(String(item.payload.well_id).trim().toLowerCase());
         }
       });
@@ -838,21 +851,16 @@
       badge.className = totalPending > 0 ? 'badge bg-danger ms-1' : 'badge bg-success ms-1';
 
       const combined = [
-        ...wellQueue.map(w => ({ kind: 'well', savedAt: w.savedAt, status: w.status, lastError: w.lastError, payload: w.payload })),
-        ...recordQueue.map(r => ({ kind: 'record', savedAt: r.savedAt, status: r.status, lastError: r.lastError, payload: r.payload }))
+        ...pendingWells.map(w => ({ kind: 'well', savedAt: w.savedAt, status: w.status, lastError: w.lastError, payload: w.payload })),
+        ...pendingRecords.map(r => ({ kind: 'record', savedAt: r.savedAt, status: r.status, lastError: r.lastError, payload: r.payload }))
       ].sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || ''));
 
       if (combined.length === 0) {
-        listEl.innerHTML = '<span class="text-muted">No offline records in queue.</span>';
+        listEl.innerHTML = '<span class="text-muted">No pending offline items.</span>';
         return;
       }
 
       listEl.innerHTML = combined.slice(0, 12).map(item => {
-        const isSynced = item.status === 'synced';
-        const statusBadge = isSynced
-          ? '<span class="badge bg-success">Synced</span>'
-          : '<span class="badge bg-warning text-dark">Pending Sync</span>';
-
         const summaryText = item.kind === 'well'
           ? `<strong>${escapeHtml(item.payload.project_name)}</strong> • New Well: <strong>${escapeHtml(item.payload.well_id)}</strong> (${escapeHtml(item.payload.village || '')}, ${escapeHtml(item.payload.district || '')})`
           : `<strong>${escapeHtml(item.payload.project_name)}</strong> • Well: <strong>${escapeHtml(item.payload.well_id)}</strong> • WL: <strong>${escapeHtml(item.payload.water_level)}m</strong>`;
@@ -863,7 +871,7 @@
               ${summaryText}
               <div class="text-muted" style="font-size:0.75rem;">Saved: ${escapeHtml(item.savedAt)} ${item.lastError ? '• ' + escapeHtml(item.lastError) : ''}</div>
             </div>
-            <div class="flex-shrink-0">${statusBadge}</div>
+            <div class="flex-shrink-0"><span class="badge bg-warning text-dark">Pending Sync</span></div>
           </div>
         `;
       }).join('');
@@ -871,13 +879,11 @@
 
     async function syncOfflineQueue(showManualFeedback = false) {
       if (isSyncingQueue) return;
-      const wellQueue = getOfflineWellsQueue();
-      const recordQueue = getOfflineQueue();
-      const pendingWells = wellQueue.filter(item => item.status !== 'synced');
-      const pendingRecords = recordQueue.filter(item => item.status !== 'synced');
+      const wellQueue = getOfflineWellsQueue().filter(item => item.status !== 'synced');
+      const recordQueue = getOfflineQueue().filter(item => item.status !== 'synced');
       const syncBox = document.getElementById('syncAlertBox');
 
-      if (pendingWells.length === 0 && pendingRecords.length === 0) {
+      if (wellQueue.length === 0 && recordQueue.length === 0) {
         if (showManualFeedback) {
           syncBox.className = 'alert alert-info py-2 px-3 small fw-bold mb-2';
           syncBox.textContent = 'All offline records and new wells are already synced.';
@@ -889,7 +895,7 @@
       if (!navigator.onLine) {
         if (showManualFeedback) {
           syncBox.className = 'alert alert-warning py-2 px-3 small fw-bold mb-2';
-          syncBox.textContent = `You are currently offline (${pendingWells.length + pendingRecords.length} item(s) pending). They will sync automatically once internet is back.`;
+          syncBox.textContent = `You are currently offline (${wellQueue.length + recordQueue.length} item(s) pending). They will sync automatically once internet is back.`;
           syncBox.classList.remove('d-none');
         }
         return;
@@ -902,72 +908,80 @@
 
       let syncedWells = 0;
       let syncedRecords = 0;
+      let authExpired = false;
+      const remainingWells = [];
+      const remainingRecords = [];
 
       try {
         for (const wItem of wellQueue) {
-          if (wItem.status === 'synced') continue;
+          if (authExpired) {
+            remainingWells.push(wItem);
+            continue;
+          }
           try {
             const res = await fetch('/api/create-well', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(wItem.payload)
             });
-            if (!res.ok) {
-              wItem.lastError = `Server status ${res.status}`;
+            if (res.status === 401 || res.status === 403) {
+              authExpired = true;
+              wItem.lastError = 'Session expired — please login again to sync';
+              remainingWells.push(wItem);
               continue;
             }
-            const data = await res.json();
-            if (data.success) {
-              wItem.status = 'synced';
-              wItem.lastError = '';
+            const data = await safeParseJson(res);
+            if (res.ok && data.success) {
               syncedWells += 1;
             } else {
-              wItem.lastError = data.message || 'Well sync rejected';
+              wItem.lastError = data.message || `Server status ${res.status}`;
+              remainingWells.push(wItem);
             }
-          } catch (err) {
+          } catch (_) {
             wItem.lastError = 'Network interrupted';
-            break;
+            remainingWells.push(wItem);
           }
         }
 
         for (const rItem of recordQueue) {
-          if (rItem.status === 'synced') continue;
+          if (authExpired) {
+            remainingRecords.push(rItem);
+            continue;
+          }
           try {
             const res = await fetch('/api/submit-record', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(rItem.payload)
             });
-            if (!res.ok) {
-              rItem.lastError = `Server status ${res.status}`;
+            if (res.status === 401 || res.status === 403) {
+              authExpired = true;
+              rItem.lastError = 'Session expired — please login again to sync';
+              remainingRecords.push(rItem);
               continue;
             }
-            const data = await res.json();
-            if (data.success) {
-              rItem.status = 'synced';
-              rItem.lastError = '';
+            const data = await safeParseJson(res);
+            if (res.ok && data.success) {
               syncedRecords += 1;
             } else {
-              rItem.lastError = data.message || 'Server rejected';
+              rItem.lastError = data.message || `Server status ${res.status}`;
+              remainingRecords.push(rItem);
             }
-          } catch (err) {
+          } catch (_) {
             rItem.lastError = 'Network interrupted';
-            break;
+            remainingRecords.push(rItem);
           }
         }
 
-        saveOfflineWellsQueue([
-          ...wellQueue.filter(i => i.status === 'synced').slice(-20),
-          ...wellQueue.filter(i => i.status !== 'synced')
-        ]);
-
-        saveOfflineQueue([
-          ...recordQueue.filter(i => i.status === 'synced').slice(-20),
-          ...recordQueue.filter(i => i.status !== 'synced')
-        ]);
+        saveOfflineWellsQueue(remainingWells);
+        saveOfflineQueue(remainingRecords);
 
         const totalSynced = syncedWells + syncedRecords;
-        if (totalSynced > 0) {
+        if (authExpired) {
+          syncBox.className = 'alert alert-danger py-2 px-3 small fw-bold mb-2';
+          syncBox.textContent = 'Login session expired. Please logout and login again to sync pending offline items.';
+          syncBox.classList.remove('d-none');
+        } else if (totalSynced > 0) {
           syncBox.className = 'alert alert-success py-2 px-3 small fw-bold mb-2';
           syncBox.textContent = `${totalSynced} offline item(s) synced automatically to Google Sheets!`;
           syncBox.classList.remove('d-none');
@@ -975,11 +989,11 @@
           const activeProj = document.getElementById('project_name').value;
           const currentWellSel = document.getElementById('well_id').value;
           if (!document.getElementById('formSection').classList.contains('d-none') && activeProj) {
-            await loadWellsForProject(activeProj, currentWellSel);
+            await loadWellsForProject(activeProj, currentWellSel, true);
           }
         } else if (showManualFeedback) {
           syncBox.className = 'alert alert-warning py-2 px-3 small fw-bold mb-2';
-          syncBox.textContent = 'Could not complete sync. Please check your network connection or login session.';
+          syncBox.textContent = 'Could not complete sync. Please check pending item errors or network.';
           syncBox.classList.remove('d-none');
         }
       } finally {
@@ -1017,9 +1031,11 @@
         return;
       }
 
+      const accText = currentGpsAccuracyMeters !== null ? ` (±${Math.round(currentGpsAccuracyMeters)}m)` : '';
+
       if (isNaN(tLat) || isNaN(tLon)) {
         statusBox.className = 'alert alert-info py-2 px-3 small mb-2 fw-bold';
-        statusBox.textContent = `Live GPS Captured (${uLat}, ${uLon}). Now select District, Taluka, Village & Well ID from dropdowns above.`;
+        statusBox.textContent = `Live GPS Captured${accText} (${uLat}, ${uLon}). Now select District, Taluka, Village & Well ID from dropdowns above.`;
         currentDistanceMeters = null;
         return;
       }
@@ -1029,10 +1045,10 @@
 
       if (currentDistanceMeters <= 20) {
         statusBox.className = 'alert alert-success py-2 px-3 small mb-2 fw-bold';
-        statusBox.textContent = `Location Verified! You are within ${distRounded} meters of the site (Allowed: 20m). Ready to submit.`;
+        statusBox.textContent = `Location Verified${accText}! You are within ${distRounded} meters of the site (Allowed: 20m). Ready to submit.`;
       } else {
         statusBox.className = 'alert alert-danger py-2 px-3 small mb-2 fw-bold';
-        statusBox.textContent = `Please Visit at Exact Location! You are ${distRounded} meters away from the site (Allowed: within 20 meters).`;
+        statusBox.textContent = `Please Visit at Exact Location${accText}! You are ${distRounded} meters away from the site (Allowed: within 20 meters).`;
       }
     }
 
@@ -1208,7 +1224,7 @@
       }
     }
 
-    async function loadWellsForProject(proj, autoSelectWellId = '') {
+    async function loadWellsForProject(proj, autoSelectWellId = '', forceRefresh = false) {
       const badge = document.getElementById('metaCountBadge');
       badge.textContent = 'Loading...';
       showLoader('Loading project wells...');
@@ -1218,7 +1234,10 @@
         .map(item => item.payload);
 
       try {
-        const res = await fetch(`/api/wells?project=${encodeURIComponent(proj)}`);
+        const query = forceRefresh
+          ? `/api/wells?project=${encodeURIComponent(proj)}&refresh=1`
+          : `/api/wells?project=${encodeURIComponent(proj)}`;
+        const res = await fetch(query);
         if (!res.ok) throw new Error('Failed to fetch wells');
         const data = await res.json();
         const serverList = Array.isArray(data) ? data : [];
@@ -1249,6 +1268,12 @@
       } finally {
         hideLoader();
       }
+    }
+
+    function refreshProjectWells() {
+      const proj = document.getElementById('project_name').value;
+      if (!proj) return;
+      loadWellsForProject(proj, document.getElementById('well_id').value, true);
     }
 
     function onDistrictChange() {
@@ -1348,6 +1373,7 @@
       document.getElementById('target_lat').value = '';
       document.getElementById('target_lon').value = '';
       document.getElementById('assignedMetaInfo').textContent = '';
+      currentDistanceMeters = null;
       checkRadiusStatus();
     }
 
@@ -1382,11 +1408,13 @@
         (pos) => {
           document.getElementById('latitude').value = pos.coords.latitude.toFixed(6);
           document.getElementById('longitude').value = pos.coords.longitude.toFixed(6);
+          currentGpsAccuracyMeters = typeof pos.coords.accuracy === 'number' ? pos.coords.accuracy : null;
           checkRadiusStatus();
         },
         () => {
           document.getElementById('latitude').value = '';
           document.getElementById('longitude').value = '';
+          currentGpsAccuracyMeters = null;
           statusBox.className = 'alert alert-danger py-2 px-3 small mb-2 fw-bold';
           statusBox.textContent = 'Please turn ON phone Location/GPS! Live GPS is required for both online and offline mode.';
         },
@@ -1420,7 +1448,7 @@
       }
 
       setCurrentDateTime();
-      loadWellsForProject(projectCode, autoSelectWellId);
+      loadWellsForProject(projectCode, autoSelectWellId, false);
       fetchGPS();
       if (shouldScroll) {
         document.getElementById('formSection').scrollIntoView({ behavior: 'smooth' });
@@ -1450,7 +1478,7 @@
     document.getElementById('userCreateWellForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const alertBox = document.getElementById('userWellAlert');
-      const projVal = document.getElementById('uw_project').value.trim();
+      const projVal = document.getElementById('uw_project').value.trim().toUpperCase();
       const latVal = document.getElementById('uw_lat').value.trim();
       const lonVal = document.getElementById('uw_lon').value.trim();
       const rawWellId = document.getElementById('uw_well_id').value.trim();
@@ -1494,13 +1522,10 @@
           document.getElementById('uw_well_id').dataset.manualEdited = 'false';
           document.getElementById('uw_well_type').value = 'Bore Well';
           configureUserWellProjectSelect();
-          if (loggedInUserProject === 'ALL') {
-            document.getElementById('uw_project').value = payload.project_name;
-          }
 
           const activeFormProj = document.getElementById('project_name').value;
           if (!document.getElementById('formSection').classList.contains('d-none') && activeFormProj === payload.project_name) {
-            await loadWellsForProject(payload.project_name, payload.well_id);
+            await loadWellsForProject(payload.project_name, payload.well_id, false);
           }
           return;
         }
@@ -1510,9 +1535,9 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
-        const data = await res.json();
+        const data = await safeParseJson(res);
 
-        if (data.success) {
+        if (res.ok && data.success) {
           alertBox.className = 'alert alert-success fw-bold';
           alertBox.textContent = data.message;
           alertBox.classList.remove('d-none');
@@ -1524,17 +1549,14 @@
           document.getElementById('uw_well_id').dataset.manualEdited = 'false';
           document.getElementById('uw_well_type').value = 'Bore Well';
           configureUserWellProjectSelect();
-          if (loggedInUserProject === 'ALL') {
-            document.getElementById('uw_project').value = createdProj;
-          }
 
           const activeFormProj = document.getElementById('project_name').value;
           if (!document.getElementById('formSection').classList.contains('d-none') && activeFormProj === createdProj) {
-            await loadWellsForProject(createdProj, createdWellId);
+            await loadWellsForProject(createdProj, createdWellId, true);
           }
         } else {
           alertBox.className = 'alert alert-danger fw-bold';
-          alertBox.textContent = data.message;
+          alertBox.textContent = data.message || 'Could not create Well ID.';
           alertBox.classList.remove('d-none');
         }
       } catch (err) {
@@ -1580,9 +1602,10 @@
 
       showLoader('Submitting field data...');
 
+      const activeProject = document.getElementById('project_name').value;
       const payload = {
-        project_name: document.getElementById('project_name').value,
-        season: document.getElementById('season').value,
+        project_name: activeProject,
+        season: activeProject === 'GWMR' ? document.getElementById('season').value : 'N/A',
         district: document.getElementById('district').value,
         taluka: document.getElementById('taluka').value,
         village: document.getElementById('village').value,
@@ -1599,16 +1622,24 @@
         remarks: document.getElementById('remarks').value
       };
 
+      const resetFormKeepProject = () => {
+        document.getElementById('recordForm').reset();
+        document.getElementById('project_name').value = activeProject;
+        if (activeProject !== 'GWMR') {
+          document.getElementById('season').value = 'N/A';
+        }
+        clearCoords();
+        setCurrentDateTime();
+        fetchGPS();
+      };
+
       try {
         if (!navigator.onLine) {
           savePayloadOffline(payload, 'Saved offline (No internet)');
           msgBox.className = 'alert alert-success fw-bold';
           msgBox.textContent = 'Data Submitted! Saved offline and will sync automatically to Google Sheets when internet is available.';
           msgBox.classList.remove('d-none');
-          document.getElementById('recordForm').reset();
-          document.getElementById('project_name').value = payload.project_name;
-          setCurrentDateTime();
-          fetchGPS();
+          resetFormKeepProject();
           return;
         }
 
@@ -1617,19 +1648,16 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
-        const data = await res.json();
+        const data = await safeParseJson(res);
 
-        if (data.success) {
+        if (res.ok && data.success) {
           msgBox.className = 'alert alert-success fw-bold';
           msgBox.textContent = data.message;
           msgBox.classList.remove('d-none');
-          document.getElementById('recordForm').reset();
-          document.getElementById('project_name').value = payload.project_name;
-          setCurrentDateTime();
-          fetchGPS();
+          resetFormKeepProject();
         } else {
           msgBox.className = 'alert alert-danger fw-bold';
-          msgBox.textContent = data.message;
+          msgBox.textContent = data.message || 'Submission failed.';
           msgBox.classList.remove('d-none');
         }
       } catch (err) {
@@ -1637,10 +1665,7 @@
         msgBox.className = 'alert alert-success fw-bold';
         msgBox.textContent = 'Data Submitted! Saved to offline queue and will sync automatically once connected.';
         msgBox.classList.remove('d-none');
-        document.getElementById('recordForm').reset();
-        document.getElementById('project_name').value = payload.project_name;
-        setCurrentDateTime();
-        fetchGPS();
+        resetFormKeepProject();
       } finally {
         hideLoader();
       }
