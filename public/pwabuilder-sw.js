@@ -1,11 +1,12 @@
 // Service Worker for CGWB Field Data Portal (Online + Offline Page Support)
-importScripts('https://storage.googleapis.com/workbox-cdn/releases/5.1.2/workbox-sw.js');
-
-const CACHE = "cgwb-portal-v2";
+const CACHE = "cgwb-portal-v2026-12-23";
 const offlineFallbackPage = "/offline.html";
 
 const PRECACHE_URLS = [
+  "/",
   "/login.html",
+  "/user",
+  "/admin",
   "/user.html",
   "/admin.html",
   "/offline.html",
@@ -31,15 +32,11 @@ self.addEventListener("install", (event) => {
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
-
-if (workbox.navigationPreload.isSupported()) {
-  workbox.navigationPreload.enable();
-}
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
@@ -47,26 +44,24 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-
   if (url.pathname.startsWith("/api/") || url.pathname === "/logout") return;
 
-  if (req.mode === "navigate") {
+  // HTML pages: Network-first so new UI always updates, offline falls back to cache
+  if (req.mode === "navigate" || req.headers.get("accept")?.includes("text/html")) {
     event.respondWith((async () => {
+      const cache = await caches.open(CACHE);
       try {
-        const preloadResp = await event.preloadResponse;
-        if (preloadResp) {
-          const cache = await caches.open(CACHE);
-          cache.put(req, preloadResp.clone());
-          return preloadResp;
-        }
-
         const networkResp = await fetch(req);
-        const cache = await caches.open(CACHE);
-        cache.put(req, networkResp.clone());
+        if (networkResp && networkResp.ok) {
+          cache.put(req, networkResp.clone());
+          cache.put(url.pathname, networkResp.clone());
+        }
         return networkResp;
       } catch (err) {
-        const cache = await caches.open(CACHE);
-        const cachedExact = await cache.match(req) || await cache.match(url.pathname);
+        const cachedExact =
+          (await cache.match(req)) ||
+          (await cache.match(url.pathname)) ||
+          (await cache.match(`${url.pathname}.html`));
         if (cachedExact) return cachedExact;
 
         const fallback = await cache.match(offlineFallbackPage);
@@ -76,19 +71,20 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Static assets: Stale-while-revalidate (fast + auto-updates in background)
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(req);
-    if (cached) return cached;
 
-    try {
-      const resp = await fetch(req);
-      if (resp && resp.ok) {
-        cache.put(req, resp.clone());
-      }
-      return resp;
-    } catch (err) {
-      return Response.error();
-    }
+    const networkFetch = fetch(req)
+      .then((resp) => {
+        if (resp && resp.ok) {
+          cache.put(req, resp.clone());
+        }
+        return resp;
+      })
+      .catch(() => cached);
+
+    return cached || networkFetch || Response.error();
   })());
 });
