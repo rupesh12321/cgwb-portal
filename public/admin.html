@@ -98,6 +98,14 @@
       padding: 14px 18px;
     }
 
+    .meta-tile {
+      border: 1.5px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 14px;
+      background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+      height: 100%;
+    }
+
     .form-control, .form-select {
       border-radius: 11px;
       border: 1.5px solid #cbd5e1;
@@ -368,6 +376,72 @@
           <button type="button" class="btn btn-outline-success fw-bold" onclick="downloadExcel('NHP')">Download NHP Excel</button>
           <button type="button" class="btn btn-outline-warning text-dark fw-bold" onclick="downloadExcel('GWMR')">Download Ground Water Monitoring Excel</button>
           <button type="button" class="btn btn-outline-secondary fw-bold" onclick="downloadExcel('NAQUIM')">Download NAQUIM Excel</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 2B: Project-wise Meta Data Download (From Google Sheets) -->
+    <div class="admin-section-card mb-4">
+      <div class="card-header-strip d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+          <h5 class="fw-bold text-primary mb-0" style="font-size:1.02rem;">Download Project Meta Data (Google Sheets)</h5>
+          <small class="text-muted">Export updated master well sheets directly from <code>PIB_Meta</code>, <code>NHP_Meta</code>, <code>GWMR_Meta</code>, and <code>NAQUIM_Meta</code>.</small>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <button type="button" class="btn btn-sm btn-outline-primary fw-bold" onclick="refreshCountsManual()">Refresh Counts</button>
+          <button type="button" class="btn btn-sm btn-dark fw-bold" onclick="downloadMeta('ALL', 'xlsx')">Download All Meta (.xlsx)</button>
+        </div>
+      </div>
+      <div class="p-3 p-md-4">
+        <div class="row g-3">
+          <div class="col-md-3 col-6">
+            <div class="meta-tile" style="border-color:#bae6fd;">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="badge bg-primary">PIB_Meta</span>
+                <span class="small fw-bold text-primary" id="meta_count_PIB">0 wells</span>
+              </div>
+              <div class="d-flex gap-2">
+                <button type="button" class="btn btn-sm btn-primary fw-bold flex-fill" onclick="downloadMeta('PIB', 'xlsx')">XLSX</button>
+                <button type="button" class="btn btn-sm btn-outline-primary fw-bold flex-fill" onclick="downloadMeta('PIB', 'csv')">CSV</button>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-3 col-6">
+            <div class="meta-tile" style="border-color:#bbf7d0;">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="badge bg-success">NHP_Meta</span>
+                <span class="small fw-bold text-success" id="meta_count_NHP">0 wells</span>
+              </div>
+              <div class="d-flex gap-2">
+                <button type="button" class="btn btn-sm btn-success fw-bold flex-fill" onclick="downloadMeta('NHP', 'xlsx')">XLSX</button>
+                <button type="button" class="btn btn-sm btn-outline-success fw-bold flex-fill" onclick="downloadMeta('NHP', 'csv')">CSV</button>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-3 col-6">
+            <div class="meta-tile" style="border-color:#fde68a;">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="badge bg-warning text-dark">GWMR_Meta</span>
+                <span class="small fw-bold" style="color:#b45309;" id="meta_count_GWMR">0 wells</span>
+              </div>
+              <div class="d-flex gap-2">
+                <button type="button" class="btn btn-sm btn-warning text-dark fw-bold flex-fill" onclick="downloadMeta('GWMR', 'xlsx')">XLSX</button>
+                <button type="button" class="btn btn-sm btn-outline-warning text-dark fw-bold flex-fill" onclick="downloadMeta('GWMR', 'csv')">CSV</button>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-3 col-6">
+            <div class="meta-tile" style="border-color:#e9d5ff;">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="badge" style="background:#7e22ce;">NAQUIM_Meta</span>
+                <span class="small fw-bold" style="color:#6b21a8;" id="meta_count_NAQUIM">0 wells</span>
+              </div>
+              <div class="d-flex gap-2">
+                <button type="button" class="btn btn-sm fw-bold flex-fill text-white" style="background:#7e22ce;" onclick="downloadMeta('NAQUIM', 'xlsx')">XLSX</button>
+                <button type="button" class="btn btn-sm fw-bold flex-fill" style="border:1px solid #7e22ce;color:#6b21a8;" onclick="downloadMeta('NAQUIM', 'csv')">CSV</button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -676,7 +750,7 @@
         saveAdminQueue(queue.filter(i => i.status !== 'synced').slice(-20));
         if (syncedCount > 0) {
           showAlert('success', `${syncedCount} offline admin item(s) synced!`);
-          await Promise.all([loadWellCounts(), loadUsers(), loadRecords()]);
+          await Promise.all([loadWellCounts(true), loadUsers(), loadRecords()]);
         }
       } catch (e) {
         // Keep pending in queue
@@ -687,14 +761,25 @@
     }
 
     function applyCountsUI(counts) {
-      document.getElementById('count_PIB').textContent = counts.PIB || 0;
-      document.getElementById('count_NHP').textContent = counts.NHP || 0;
-      document.getElementById('count_GWMR').textContent = counts.GWMR || 0;
-      document.getElementById('count_NAQUIM').textContent = counts.NAQUIM || 0;
-      document.getElementById('count_TOTAL').textContent = counts.TOTAL || 0;
+      const pib = counts.PIB || 0;
+      const nhp = counts.NHP || 0;
+      const gwmr = counts.GWMR || 0;
+      const naquim = counts.NAQUIM || 0;
+      const total = counts.TOTAL || (pib + nhp + gwmr + naquim);
+
+      document.getElementById('count_PIB').textContent = pib;
+      document.getElementById('count_NHP').textContent = nhp;
+      document.getElementById('count_GWMR').textContent = gwmr;
+      document.getElementById('count_NAQUIM').textContent = naquim;
+      document.getElementById('count_TOTAL').textContent = total;
+
+      document.getElementById('meta_count_PIB').textContent = `${pib} wells`;
+      document.getElementById('meta_count_NHP').textContent = `${nhp} wells`;
+      document.getElementById('meta_count_GWMR').textContent = `${gwmr} wells`;
+      document.getElementById('meta_count_NAQUIM').textContent = `${naquim} wells`;
     }
 
-    async function loadWellCounts() {
+    async function loadWellCounts(forceRefresh = false) {
       try {
         const cached = localStorage.getItem(ADMIN_COUNTS_CACHE);
         if (cached) applyCountsUI(JSON.parse(cached));
@@ -703,13 +788,28 @@
       if (!navigator.onLine) return;
 
       try {
-        const res = await fetch('/api/well-counts');
+        const url = forceRefresh ? '/api/well-counts?refresh=1' : '/api/well-counts';
+        const res = await fetch(url);
         if (!res.ok) return;
         const counts = await res.json();
         applyCountsUI(counts);
         localStorage.setItem(ADMIN_COUNTS_CACHE, JSON.stringify(counts));
       } catch (err) {
         console.error('Error loading well counts:', err);
+      }
+    }
+
+    async function refreshCountsManual() {
+      if (!navigator.onLine) {
+        showAlert('warning', 'Refreshing live counts requires internet connection.');
+        return;
+      }
+      showLoader('Refreshing meta counts...');
+      try {
+        await loadWellCounts(true);
+        showAlert('success', 'Meta sheet counts refreshed from Google Sheets.');
+      } finally {
+        hideLoader();
       }
     }
 
@@ -843,6 +943,17 @@
       setTimeout(hideLoader, 1500);
     }
 
+    function downloadMeta(project, format = 'xlsx') {
+      if (!navigator.onLine) {
+        showAlert('warning', 'Meta sheet download requires internet connection.');
+        return;
+      }
+      showLoader(`Exporting ${project} meta (${format.toUpperCase()})...`);
+      const params = new URLSearchParams({ project, format });
+      window.location.href = `/api/export-meta?${params.toString()}`;
+      setTimeout(hideLoader, 1800);
+    }
+
     document.getElementById('w_well_id').addEventListener('input', () => {
       document.getElementById('w_well_id').dataset.manualEdited = 'true';
     });
@@ -898,7 +1009,7 @@
           document.getElementById('createWellForm').reset();
           document.getElementById('w_well_id').dataset.manualEdited = 'false';
           document.getElementById('w_well_type').value = 'Bore Well';
-          await loadWellCounts();
+          await loadWellCounts(true);
         } else {
           showAlert('danger', data.message);
         }
@@ -955,7 +1066,7 @@
     window.addEventListener('online', () => {
       updateAdminNetBadge();
       syncAdminQueue(false);
-      loadWellCounts();
+      loadWellCounts(true);
       loadUsers();
       loadRecords();
     });
@@ -969,7 +1080,7 @@
       try {
         updateAdminNetBadge();
         renderAdminQueue();
-        await Promise.all([loadWellCounts(), loadUsers(), loadRecords()]);
+        await Promise.all([loadWellCounts(false), loadUsers(), loadRecords()]);
         await syncAdminQueue(false);
       } finally {
         hideLoader();
