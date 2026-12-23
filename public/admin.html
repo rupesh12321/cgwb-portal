@@ -15,7 +15,6 @@
       --sky-600: #0284c7;
       --sky-400: #38bdf8;
       --surface: #ffffff;
-      --surface-soft: #f4f8fc;
       --border-soft: #dbeafe;
       --text-main: #0f172a;
     }
@@ -146,7 +145,6 @@
       white-space: nowrap;
     }
 
-    /* Fast Center Loader */
     .cgwb-loader-backdrop {
       position: fixed;
       inset: 0;
@@ -242,9 +240,11 @@
   </nav>
 
   <div class="container mt-3 mt-md-4 mb-5 px-3">
+    <div id="adminGlobalAlert" class="alert d-none fw-bold"></div>
+
     <!-- 1. Export / Excel Download Section -->
     <div class="admin-card p-3 p-md-4 mb-4">
-      <div class="row g-2 align-items-end mb-3">
+      <div class="row g-2 align-items-end">
         <div class="col-md-3 col-6">
           <label class="form-label small fw-bold text-secondary mb-1">From Date (Optional)</label>
           <input type="date" id="fromDate" class="form-control">
@@ -263,35 +263,42 @@
       </div>
     </div>
 
-    <!-- 2. Project Summary Cards -->
-    <div class="section-title">Project Summary Cards</div>
+    <!-- 2. Project Summary Cards (Real Meta Well Counts) -->
+    <div class="section-title">Project Summary Cards (Total Wells)</div>
     <div class="row g-3 mb-4">
-      <div class="col-md-3 col-6">
+      <div class="col-md-2 col-6">
         <div class="card stat-card border-primary h-100 p-3 text-center" style="background:linear-gradient(155deg,#fff 0%,#e0f2fe 100%);" onclick="filterProject('PIB')">
-          <h6 class="text-primary fw-black mb-1">PIB</h6>
-          <h2 class="fw-black mb-0 text-dark" id="count_PIB">0</h2>
+          <h6 class="text-primary fw-bold mb-1">PIB</h6>
+          <h2 class="fw-bold mb-0 text-dark" id="count_PIB">0</h2>
           <small class="text-muted fw-semibold">Click to filter</small>
         </div>
       </div>
-      <div class="col-md-3 col-6">
+      <div class="col-md-2 col-6">
         <div class="card stat-card border-success h-100 p-3 text-center" style="background:linear-gradient(155deg,#fff 0%,#dcfce7 100%);" onclick="filterProject('NHP')">
-          <h6 class="text-success fw-black mb-1">NHP</h6>
-          <h2 class="fw-black mb-0 text-dark" id="count_NHP">0</h2>
+          <h6 class="text-success fw-bold mb-1">NHP</h6>
+          <h2 class="fw-bold mb-0 text-dark" id="count_NHP">0</h2>
           <small class="text-muted fw-semibold">Click to filter</small>
         </div>
       </div>
       <div class="col-md-3 col-6">
         <div class="card stat-card border-warning h-100 p-3 text-center" style="background:linear-gradient(155deg,#fff 0%,#fef3c7 100%);" onclick="filterProject('GWMR')">
-          <h6 class="fw-black mb-1" style="color:#b45309;">Ground Water Monitoring</h6>
-          <h2 class="fw-black mb-0 text-dark" id="count_GWMR">0</h2>
+          <h6 class="fw-bold mb-1" style="color:#b45309;">Ground Water Monitoring</h6>
+          <h2 class="fw-bold mb-0 text-dark" id="count_GWMR">0</h2>
           <small class="text-muted fw-semibold">Click to filter</small>
         </div>
       </div>
-      <div class="col-md-3 col-6">
+      <div class="col-md-2 col-6">
         <div class="card stat-card h-100 p-3 text-center" style="border-color:#7e22ce;background:linear-gradient(155deg,#fff 0%,#f3e8ff 100%);" onclick="filterProject('NAQUIM')">
-          <h6 class="fw-black mb-1" style="color:#6b21a8;">NAQUIM</h6>
-          <h2 class="fw-black mb-0 text-dark" id="count_NAQUIM">0</h2>
+          <h6 class="fw-bold mb-1" style="color:#6b21a8;">NAQUIM</h6>
+          <h2 class="fw-bold mb-0 text-dark" id="count_NAQUIM">0</h2>
           <small class="text-muted fw-semibold">Click to filter</small>
+        </div>
+      </div>
+      <div class="col-md-3 col-12">
+        <div class="card stat-card h-100 p-3 text-center text-white" style="border-color:#073763;background:linear-gradient(135deg,#073763 0%,#0b5394 100%);" onclick="filterProject('ALL')">
+          <h6 class="fw-bold mb-1" style="color:#bae6fd;">Total Wells</h6>
+          <h2 class="fw-bold mb-0 text-white" id="count_TOTAL">0</h2>
+          <small class="fw-semibold" style="color:#e0f2fe;">All Projects</small>
         </div>
       </div>
     </div>
@@ -368,8 +375,8 @@
           <small class="text-muted">Export updated master well sheets directly from <code>PIB_Meta</code>, <code>NHP_Meta</code>, <code>GWMR_Meta</code>, and <code>NAQUIM_Meta</code>.</small>
         </div>
         <div class="d-flex flex-wrap gap-2">
-          <button type="button" class="btn btn-sm btn-outline-primary fw-bold px-3" onclick="loadMetaCounts(true)">Refresh Counts</button>
-          <a href="/api/export-meta/ALL" class="btn btn-sm btn-dark fw-bold px-3">Download All Meta (.xlsx)</a>
+          <button type="button" class="btn btn-sm btn-outline-primary fw-bold px-3" onclick="loadWellCounts(true)">Refresh Counts</button>
+          <button type="button" class="btn btn-sm btn-dark fw-bold px-3" onclick="downloadMeta('ALL', 'xlsx')">Download All Meta (.xlsx)</button>
         </div>
       </div>
       <div class="p-3 p-md-4">
@@ -378,11 +385,11 @@
             <div class="meta-tile">
               <div class="meta-tile-head" style="background:linear-gradient(135deg,#0369a1,#0284c7);">
                 <span>PIB_Meta</span>
-                <span id="meta_count_PIB">...</span>
+                <span id="meta_count_PIB">0 wells</span>
               </div>
               <div class="d-flex gap-2">
-                <a href="/api/export-meta/PIB" class="btn btn-sm btn-primary w-50">XLSX</a>
-                <a href="/api/export-meta/PIB?format=csv" class="btn btn-sm btn-outline-primary w-50">CSV</a>
+                <button type="button" class="btn btn-sm btn-primary w-50" onclick="downloadMeta('PIB', 'xlsx')">XLSX</button>
+                <button type="button" class="btn btn-sm btn-outline-primary w-50" onclick="downloadMeta('PIB', 'csv')">CSV</button>
               </div>
             </div>
           </div>
@@ -390,11 +397,11 @@
             <div class="meta-tile">
               <div class="meta-tile-head" style="background:linear-gradient(135deg,#15803d,#16a34a);">
                 <span>NHP_Meta</span>
-                <span id="meta_count_NHP">...</span>
+                <span id="meta_count_NHP">0 wells</span>
               </div>
               <div class="d-flex gap-2">
-                <a href="/api/export-meta/NHP" class="btn btn-sm btn-success w-50">XLSX</a>
-                <a href="/api/export-meta/NHP?format=csv" class="btn btn-sm btn-outline-success w-50">CSV</a>
+                <button type="button" class="btn btn-sm btn-success w-50" onclick="downloadMeta('NHP', 'xlsx')">XLSX</button>
+                <button type="button" class="btn btn-sm btn-outline-success w-50" onclick="downloadMeta('NHP', 'csv')">CSV</button>
               </div>
             </div>
           </div>
@@ -402,11 +409,11 @@
             <div class="meta-tile">
               <div class="meta-tile-head" style="background:linear-gradient(135deg,#b45309,#f59e0b);">
                 <span>GWMR_Meta</span>
-                <span id="meta_count_GWMR">...</span>
+                <span id="meta_count_GWMR">0 wells</span>
               </div>
               <div class="d-flex gap-2">
-                <a href="/api/export-meta/GWMR" class="btn btn-sm btn-warning text-dark w-50">XLSX</a>
-                <a href="/api/export-meta/GWMR?format=csv" class="btn btn-sm btn-outline-warning text-dark w-50">CSV</a>
+                <button type="button" class="btn btn-sm btn-warning text-dark w-50" onclick="downloadMeta('GWMR', 'xlsx')">XLSX</button>
+                <button type="button" class="btn btn-sm btn-outline-warning text-dark w-50" onclick="downloadMeta('GWMR', 'csv')">CSV</button>
               </div>
             </div>
           </div>
@@ -414,11 +421,11 @@
             <div class="meta-tile">
               <div class="meta-tile-head" style="background:linear-gradient(135deg,#6b21a8,#9333ea);">
                 <span>NAQUIM_Meta</span>
-                <span id="meta_count_NAQUIM">...</span>
+                <span id="meta_count_NAQUIM">0 wells</span>
               </div>
               <div class="d-flex gap-2">
-                <a href="/api/export-meta/NAQUIM" class="btn btn-sm w-50 text-white" style="background:#7e22ce;">XLSX</a>
-                <a href="/api/export-meta/NAQUIM?format=csv" class="btn btn-sm w-50" style="color:#7e22ce;border-color:#7e22ce;">CSV</a>
+                <button type="button" class="btn btn-sm w-50 text-white" style="background:#7e22ce;" onclick="downloadMeta('NAQUIM', 'xlsx')">XLSX</button>
+                <button type="button" class="btn btn-sm w-50" style="color:#7e22ce;border:1px solid #7e22ce;" onclick="downloadMeta('NAQUIM', 'csv')">CSV</button>
               </div>
             </div>
           </div>
@@ -440,7 +447,7 @@
           </div>
           <div class="col-md-3 col-12">
             <label class="form-label small fw-bold">Password *</label>
-            <input type="password" id="u_password" class="form-control" required>
+            <input type="text" id="u_password" class="form-control" required>
           </div>
           <div class="col-md-3 col-12">
             <label class="form-label small fw-bold">Full Name *</label>
@@ -489,12 +496,11 @@
               <th>Password</th>
               <th>Full Name</th>
               <th>Current Project</th>
-              <th>Change Project</th>
-              <th>Action</th>
+              <th style="min-width:240px;">Change Project</th>
             </tr>
           </thead>
           <tbody id="usersTableBody">
-            <tr><td colspan="6" class="text-center text-muted py-3">Loading users...</td></tr>
+            <tr><td colspan="5" class="text-center text-muted py-3">Loading users...</td></tr>
           </tbody>
         </table>
       </div>
@@ -525,13 +531,12 @@
               <th>Water Level (m)</th>
               <th>EC</th>
               <th>Temp</th>
-              <th>Distance (m)</th>
               <th>Submitted By</th>
               <th>Date/Time</th>
             </tr>
           </thead>
           <tbody id="recordsTableBody">
-            <tr><td colspan="12" class="text-center text-muted py-3">Loading records...</td></tr>
+            <tr><td colspan="11" class="text-center text-muted py-3">Loading records...</td></tr>
           </tbody>
         </table>
       </div>
@@ -539,6 +544,10 @@
   </div>
 
   <script>
+    const ADMIN_COUNTS_CACHE = 'cgwb_admin_counts_v2';
+    const ADMIN_USERS_CACHE = 'cgwb_admin_users_v2';
+    const ADMIN_RECORDS_CACHE = 'cgwb_admin_records_v2';
+
     let allRecords = [];
     let currentFilter = 'ALL';
 
@@ -548,6 +557,10 @@
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
+    }
+
+    function formatProjLabel(p) {
+      return p === 'GWMR' ? 'Ground Water Monitoring' : p;
     }
 
     function showLoader(msg = 'Loading...') {
@@ -611,18 +624,68 @@
       b.textContent = navigator.onLine ? 'Online' : 'Offline';
     }
 
+    function applyCountsUI(counts) {
+      const map = counts?.counts || counts?.meta || counts || {};
+      const pib = Number(map.PIB ?? map.PIB_Meta ?? 0);
+      const nhp = Number(map.NHP ?? map.NHP_Meta ?? 0);
+      const gwmr = Number(map.GWMR ?? map.GWMR_Meta ?? 0);
+      const naquim = Number(map.NAQUIM ?? map.NAQUIM_Meta ?? 0);
+      const total = Number(map.TOTAL ?? (pib + nhp + gwmr + naquim));
+
+      document.getElementById('count_PIB').textContent = pib;
+      document.getElementById('count_NHP').textContent = nhp;
+      document.getElementById('count_GWMR').textContent = gwmr;
+      document.getElementById('count_NAQUIM').textContent = naquim;
+      document.getElementById('count_TOTAL').textContent = total;
+
+      document.getElementById('meta_count_PIB').textContent = `${pib} wells`;
+      document.getElementById('meta_count_NHP').textContent = `${nhp} wells`;
+      document.getElementById('meta_count_GWMR').textContent = `${gwmr} wells`;
+      document.getElementById('meta_count_NAQUIM').textContent = `${naquim} wells`;
+    }
+
+    async function loadWellCounts(forceRefresh = false) {
+      try {
+        const cached = localStorage.getItem(ADMIN_COUNTS_CACHE);
+        if (cached) applyCountsUI(JSON.parse(cached));
+      } catch (_) {}
+
+      if (forceRefresh) showLoader('Refreshing Meta counts...');
+      try {
+        const url = forceRefresh ? '/api/well-counts?refresh=1' : '/api/well-counts';
+        let res = await fetch(url);
+        if (!res.ok) {
+          res = await fetch('/api/stats');
+        }
+        if (!res.ok) return;
+        const data = await safeParseJson(res);
+        applyCountsUI(data);
+        localStorage.setItem(ADMIN_COUNTS_CACHE, JSON.stringify(data));
+      } catch (_) {
+      } finally {
+        if (forceRefresh) hideLoader();
+      }
+    }
+
     function downloadExcel(project) {
+      if (!navigator.onLine) return;
       const from = document.getElementById('fromDate').value;
       const to = document.getElementById('toDate').value;
       const params = new URLSearchParams({ project });
       if (from) params.set('from', from);
       if (to) params.set('to', to);
-      window.location.href = `/api/export?${params.toString()}`;
+      window.location.href = `/api/export-excel?${params.toString()}`;
+    }
+
+    function downloadMeta(project, format = 'xlsx') {
+      if (!navigator.onLine) return;
+      const params = new URLSearchParams({ project, format });
+      window.location.href = `/api/export-meta?${params.toString()}`;
     }
 
     function filterProject(proj) {
       currentFilter = proj;
-      document.getElementById('activeFilterBadge').textContent = proj === 'GWMR' ? 'Ground Water Monitoring' : proj;
+      document.getElementById('activeFilterBadge').textContent = formatProjLabel(proj);
       renderRecordsTable();
     }
 
@@ -633,13 +696,13 @@
         : allRecords.filter(r => String(r.project_name || '').toUpperCase() === currentFilter);
 
       if (!rows.length) {
-        tbody.innerHTML = '<tr><td colspan="12" class="text-center text-muted py-3">No records found.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="11" class="text-center text-muted py-3">No records found.</td></tr>';
         return;
       }
 
-      tbody.innerHTML = rows.slice(0, 200).map(r => `
+      tbody.innerHTML = rows.slice(0, 100).map(r => `
         <tr>
-          <td><span class="badge bg-primary">${escapeHtml(r.project_name)}</span></td>
+          <td><span class="badge bg-primary">${escapeHtml(formatProjLabel(r.project_name))}</span></td>
           <td>${escapeHtml(r.season || '-')}</td>
           <td>${escapeHtml(r.district || '-')}</td>
           <td>${escapeHtml(r.taluka || '-')}</td>
@@ -648,95 +711,91 @@
           <td class="fw-bold text-success">${escapeHtml(r.water_level ?? '-')}</td>
           <td>${escapeHtml(r.ec ?? '-')}</td>
           <td>${escapeHtml(r.temperature ?? '-')}</td>
-          <td>${escapeHtml(r.distance_meters ?? '-')}</td>
           <td>${escapeHtml(r.submitted_by || '-')}</td>
           <td>${escapeHtml(r.entry_datetime || r.created_at || '-')}</td>
         </tr>
       `).join('');
     }
 
-    async function loadRecords() {
-      try {
-        const res = await fetch('/api/records');
-        if (!res.ok) return;
-        const data = await res.json();
-        allRecords = Array.isArray(data) ? data : [];
-
-        const counts = { PIB: 0, NHP: 0, GWMR: 0, NAQUIM: 0 };
-        allRecords.forEach(r => {
-          const p = String(r.project_name || '').toUpperCase();
-          if (counts[p] !== undefined) counts[p] += 1;
-        });
-        Object.keys(counts).forEach(k => {
-          const el = document.getElementById(`count_${k}`);
-          if (el) el.textContent = counts[k];
-        });
-        renderRecordsTable();
-      } catch (_) {}
-    }
-
-    async function loadMetaCounts(showSpin = false) {
-      if (showSpin) showLoader('Refreshing Meta counts...');
-      try {
-        const res = await fetch('/api/meta-counts');
-        if (!res.ok) return;
-        const data = await res.json();
-        ['PIB', 'NHP', 'GWMR', 'NAQUIM'].forEach(p => {
-          const el = document.getElementById(`meta_count_${p}`);
-          if (el) el.textContent = `${data?.[p] ?? 0} wells`;
-        });
-      } catch (_) {
-      } finally {
-        if (showSpin) hideLoader();
-      }
-    }
-
-    async function loadUsers() {
+    function applyUsersUI(users) {
       const tbody = document.getElementById('usersTableBody');
-      try {
-        const res = await fetch('/api/users');
-        if (!res.ok) return;
-        const users = await res.json();
-        if (!Array.isArray(users) || !users.length) {
-          tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">No users found.</td></tr>';
-          return;
-        }
-        tbody.innerHTML = users.map(u => {
-          const cur = (u.assigned_project || 'ALL').toUpperCase();
-          const label = cur === 'GWMR' ? 'Ground Water Monitoring' : cur;
-          return `
-            <tr>
-              <td class="fw-bold">${escapeHtml(u.username)}</td>
-              <td><code>${escapeHtml(u.plain_password || '-')}</code></td>
-              <td>${escapeHtml(u.full_name || '-')}</td>
-              <td><span class="badge bg-info text-dark">${escapeHtml(label)}</span></td>
-              <td>
-                <select class="form-select form-select-sm" id="proj_sel_${escapeHtml(u.username)}">
+      if (!Array.isArray(users) || !users.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">No users found.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = users.map(u => {
+        const cur = (u.assigned_project || 'ALL').trim();
+        const pwdDisplay = u.plain_password
+          ? `<code class="text-danger fw-bold">${escapeHtml(u.plain_password)}</code>`
+          : `<span class="text-muted small">Old user</span>`;
+        return `
+          <tr>
+            <td class="fw-bold">${escapeHtml(u.username)}</td>
+            <td>${pwdDisplay}</td>
+            <td>${escapeHtml(u.full_name || '-')}</td>
+            <td><span class="badge bg-info text-dark">${escapeHtml(formatProjLabel(cur))}</span></td>
+            <td>
+              <div class="d-flex gap-2">
+                <select class="form-select form-select-sm" id="projSelect_${escapeHtml(u.id)}">
                   <option value="PIB" ${cur === 'PIB' ? 'selected' : ''}>PIB</option>
                   <option value="NHP" ${cur === 'NHP' ? 'selected' : ''}>NHP</option>
                   <option value="GWMR" ${cur === 'GWMR' ? 'selected' : ''}>Ground Water Monitoring</option>
                   <option value="NAQUIM" ${cur === 'NAQUIM' ? 'selected' : ''}>NAQUIM</option>
                   <option value="ALL" ${cur === 'ALL' ? 'selected' : ''}>ALL</option>
                 </select>
-              </td>
-              <td>
-                <button type="button" class="btn btn-sm btn-primary" onclick="updateUserProject('${escapeHtml(u.username)}')">Save</button>
-              </td>
-            </tr>
-          `;
-        }).join('');
+                <button type="button" class="btn btn-sm btn-primary" onclick="updateUserProject('${escapeHtml(u.id)}')">Save</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function loadUsers() {
+      try {
+        const cached = localStorage.getItem(ADMIN_USERS_CACHE);
+        if (cached) applyUsersUI(JSON.parse(cached));
+      } catch (_) {}
+
+      if (!navigator.onLine) return;
+      try {
+        const res = await fetch('/api/users');
+        if (!res.ok) return;
+        const users = await res.json();
+        applyUsersUI(users);
+        localStorage.setItem(ADMIN_USERS_CACHE, JSON.stringify(users));
       } catch (_) {}
     }
 
-    async function updateUserProject(username) {
-      const sel = document.getElementById(`proj_sel_${username}`);
+    async function loadRecords() {
+      try {
+        const cached = localStorage.getItem(ADMIN_RECORDS_CACHE);
+        if (cached) {
+          allRecords = JSON.parse(cached);
+          renderRecordsTable();
+        }
+      } catch (_) {}
+
+      if (!navigator.onLine) return;
+      try {
+        const res = await fetch('/api/records');
+        if (!res.ok) return;
+        const rows = await res.json();
+        allRecords = Array.isArray(rows) ? rows : [];
+        renderRecordsTable();
+        localStorage.setItem(ADMIN_RECORDS_CACHE, JSON.stringify(allRecords));
+      } catch (_) {}
+    }
+
+    async function updateUserProject(userId) {
+      const sel = document.getElementById(`projSelect_${userId}`);
       if (!sel) return;
       showLoader('Updating project...');
       try {
         const res = await fetch('/api/update-user-project', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, assigned_project: sel.value })
+          body: JSON.stringify({ user_id: userId, assigned_project: sel.value })
         });
         const data = await safeParseJson(res);
         const alertBox = document.getElementById('userAlert');
@@ -776,7 +835,7 @@
         if (res.ok && data.success) {
           document.getElementById('createWellForm').reset();
           document.getElementById('w_well_id').dataset.manualEdited = 'false';
-          loadMetaCounts(false);
+          await loadWellCounts(true);
         }
       } finally {
         hideLoader();
@@ -809,18 +868,21 @@
         if (res.ok && data.success) {
           document.getElementById('createUserForm').reset();
           document.getElementById('u_designation').value = 'Field Officer';
-          loadUsers();
+          await loadUsers();
         }
       } finally {
         hideLoader();
       }
     });
 
-    window.addEventListener('online', updateNetBadge);
+    window.addEventListener('online', () => {
+      updateNetBadge();
+      Promise.allSettled([loadWellCounts(true), loadUsers(), loadRecords()]);
+    });
     window.addEventListener('offline', updateNetBadge);
 
     updateNetBadge();
-    Promise.allSettled([loadRecords(), loadMetaCounts(false), loadUsers()]);
+    Promise.allSettled([loadWellCounts(false), loadUsers(), loadRecords()]);
   </script>
 </body>
 </html>
