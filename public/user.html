@@ -478,8 +478,11 @@
             </select>
           </div>
           <div class="col-md-3 col-12">
-            <label class="form-label small fw-bold text-secondary">Well ID *</label>
-            <input type="text" id="uw_well_id" class="form-control" placeholder="e.g. W201859075565999" required>
+            <label class="form-label small fw-bold text-secondary">Well ID (Auto DMS) *</label>
+            <div class="input-group">
+              <input type="text" id="uw_well_id" class="form-control" placeholder="e.g. W195414077345601" required>
+              <button type="button" class="btn btn-outline-secondary fw-bold" onclick="autoFillUserWellId(true)">Auto</button>
+            </div>
           </div>
           <div class="col-md-3 col-12">
             <label class="form-label small fw-bold text-secondary">District *</label>
@@ -659,6 +662,28 @@
       return projCode === 'GWMR' ? 'Ground Water Monitoring' : projCode;
     }
 
+    function toDmsPart(val, degDigits) {
+      const num = Number(val);
+      if (Number.isNaN(num)) return '';
+      const abs = Math.abs(num);
+      const deg = Math.floor(abs);
+      const remMin = (abs - deg) * 60;
+      const min = Math.floor(remMin);
+      const sec = Math.round((remMin - min) * 60) % 60;
+      return (
+        String(deg).padStart(degDigits, '0') +
+        String(min).padStart(2, '0') +
+        String(sec).padStart(2, '0')
+      );
+    }
+
+    function generateDmsWellId(lat, lon, suffixNum = 1) {
+      const latDms = toDmsPart(lat, 2);
+      const lonDms = toDmsPart(lon, 3);
+      if (!latDms || !lonDms) return '';
+      return `W${latDms}${lonDms}${String(suffixNum).padStart(2, '0')}`;
+    }
+
     function toggleCreateWellForm(forceState = null) {
       const section = document.getElementById('createWellSection');
       const btn = document.getElementById('toggleWellCardBtn');
@@ -748,6 +773,44 @@
       const filtered = existing.filter(w => String(w.well_id || '').toLowerCase() !== String(wellObj.well_id || '').toLowerCase());
       filtered.unshift(wellObj);
       setCachedWells(proj, filtered);
+    }
+
+    function getKnownUserWellIdSet(proj) {
+      const set = new Set();
+      projectWells.forEach(w => {
+        if (w && w.well_id) set.add(String(w.well_id).trim().toLowerCase());
+      });
+      getCachedWells(proj).forEach(w => {
+        if (w && w.well_id) set.add(String(w.well_id).trim().toLowerCase());
+      });
+      getOfflineWellsQueue().forEach(item => {
+        if (item.payload && item.payload.well_id) {
+          set.add(String(item.payload.well_id).trim().toLowerCase());
+        }
+      });
+      return set;
+    }
+
+    function autoFillUserWellId(force = false) {
+      const latVal = document.getElementById('uw_lat').value.trim();
+      const lonVal = document.getElementById('uw_lon').value.trim();
+      const projVal = document.getElementById('uw_project').value.trim() || 'PIB';
+      const wellInput = document.getElementById('uw_well_id');
+      if (!latVal || !lonVal) return;
+
+      if (!force && wellInput.dataset.manualEdited === 'true' && wellInput.value.trim()) {
+        return;
+      }
+
+      const known = getKnownUserWellIdSet(projVal);
+      for (let i = 1; i <= 99; i++) {
+        const candidate = generateDmsWellId(latVal, lonVal, i);
+        if (candidate && !known.has(candidate.toLowerCase())) {
+          wellInput.value = candidate;
+          wellInput.dataset.manualEdited = 'false';
+          return;
+        }
+      }
     }
 
     function updateNetworkBadge() {
@@ -1377,20 +1440,47 @@
       addWellToProjectCache(payload);
     }
 
+    document.getElementById('uw_well_id').addEventListener('input', () => {
+      document.getElementById('uw_well_id').dataset.manualEdited = 'true';
+    });
+    document.getElementById('uw_lat').addEventListener('input', () => autoFillUserWellId(false));
+    document.getElementById('uw_lon').addEventListener('input', () => autoFillUserWellId(false));
+    document.getElementById('uw_project').addEventListener('change', () => autoFillUserWellId(false));
+
     document.getElementById('userCreateWellForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const alertBox = document.getElementById('userWellAlert');
+      const projVal = document.getElementById('uw_project').value.trim();
+      const latVal = document.getElementById('uw_lat').value.trim();
+      const lonVal = document.getElementById('uw_lon').value.trim();
+      const rawWellId = document.getElementById('uw_well_id').value.trim();
+      const finalWellId = rawWellId || generateDmsWellId(latVal, lonVal, 1);
+
+      if (!/^W\d{14,}$/i.test(finalWellId)) {
+        alertBox.className = 'alert alert-danger fw-bold';
+        alertBox.textContent = 'Well ID must start with W and follow DMS format (e.g. W195414077345601).';
+        alertBox.classList.remove('d-none');
+        return;
+      }
+
+      if (getKnownUserWellIdSet(projVal).has(finalWellId.toLowerCase())) {
+        alertBox.className = 'alert alert-danger fw-bold';
+        alertBox.textContent = `Duplicate Well ID blocked: "${finalWellId}" already exists.`;
+        alertBox.classList.remove('d-none');
+        return;
+      }
+
       showLoader('Saving Well ID...');
 
       const payload = {
-        project_name: document.getElementById('uw_project').value.trim(),
-        well_id: document.getElementById('uw_well_id').value.trim(),
+        project_name: projVal,
+        well_id: finalWellId,
         district: document.getElementById('uw_district').value.trim(),
         taluka: document.getElementById('uw_taluka').value.trim(),
         village: document.getElementById('uw_village').value.trim(),
         well_type: document.getElementById('uw_well_type').value.trim() || 'Bore Well',
-        latitude: document.getElementById('uw_lat').value.trim(),
-        longitude: document.getElementById('uw_lon').value.trim()
+        latitude: latVal,
+        longitude: lonVal
       };
 
       try {
@@ -1401,6 +1491,7 @@
           alertBox.classList.remove('d-none');
 
           document.getElementById('userCreateWellForm').reset();
+          document.getElementById('uw_well_id').dataset.manualEdited = 'false';
           document.getElementById('uw_well_type').value = 'Bore Well';
           configureUserWellProjectSelect();
           if (loggedInUserProject === 'ALL') {
@@ -1430,6 +1521,7 @@
           const createdWellId = data.well ? data.well.well_id : payload.well_id;
 
           document.getElementById('userCreateWellForm').reset();
+          document.getElementById('uw_well_id').dataset.manualEdited = 'false';
           document.getElementById('uw_well_type').value = 'Bore Well';
           configureUserWellProjectSelect();
           if (loggedInUserProject === 'ALL') {
