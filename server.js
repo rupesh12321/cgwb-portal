@@ -13,8 +13,14 @@ const PORT = process.env.PORT || 3000;
 const SPREADSHEET_ID =
   process.env.GOOGLE_SHEET_ID || '1f_oGkCDSCogGcl1JkyR4N7Beczs6KIm1Mgrnan_w548';
 
-const GWMR_CSV_PATH = path.join(__dirname, 'GWMR Meta Data.csv');
-const PIB_NHP_XLSX_PATH = path.join(__dirname, 'NHP-PIB Meta data.xlsx');
+const META_TABS = {
+  PIB: 'PIB_Meta',
+  NHP: 'NHP_Meta',
+  GWMR: 'GWMR_Meta',
+  NAQUIM: 'NAQUIM_Meta'
+};
+
+const VALID_PROJECTS = ['PIB', 'NHP', 'GWMR', 'NAQUIM'];
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -35,178 +41,6 @@ app.get('/pwabuilder-sw.js', (req, res) => {
 
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Global Meta Data Arrays in Memory
-let gwmrMetaWells = [];
-let pibMetaWells = [];
-let nhpMetaWells = [];
-
-function mapRowToWell(r, projectName) {
-  const cleanRow = {};
-  Object.keys(r).forEach((k) => {
-    cleanRow[k.trim().toLowerCase()] = String(r[k] ?? '').trim();
-  });
-
-  const getVal = (keys) => {
-    for (const k of keys) {
-      if (cleanRow[k] !== undefined && cleanRow[k] !== '') return cleanRow[k];
-    }
-    return '';
-  };
-
-  return {
-    project_name: projectName,
-    well_id: getVal(['wellno', 'well id', 'well_id', 'wellid', 'site id', 'id']),
-    dwlr_id: getVal(['dwlr_id', 'dwlrid']),
-    well_type: getVal(['well_type', 'well type', 'welltype', 'type']),
-    district: getVal(['district', 'dist']),
-    taluka: getVal(['block_taluk', 'taluka', 'taluk', 'block', 'subdistrict']),
-    village: getVal(['village', 'vill']),
-    longitude: getVal(['easting', 'longitude', 'long', 'lon']),
-    latitude: getVal(['northing', 'latitude', 'lat'])
-  };
-}
-
-function loadGwmrCsvMemory() {
-  if (!fs.existsSync(GWMR_CSV_PATH)) {
-    gwmrMetaWells = [];
-    console.log('Warning: GWMR Meta Data.csv not found in root folder.');
-    return;
-  }
-  try {
-    const workbook = XLSX.readFile(GWMR_CSV_PATH);
-    const sheetName = workbook.SheetNames[0];
-    const rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { defval: '' });
-    gwmrMetaWells = rows
-      .map((r) => mapRowToWell(r, 'GWMR'))
-      .filter((w) => w.well_id && w.latitude && w.longitude);
-    console.log(`Memory Loaded: ${gwmrMetaWells.length} Ground Water Monitoring (GWMR) wells ready!`);
-  } catch (err) {
-    console.log('Error reading GWMR CSV:', err.message);
-  }
-}
-
-function loadPibNhpExcelMemory() {
-  if (!fs.existsSync(PIB_NHP_XLSX_PATH)) {
-    pibMetaWells = [];
-    nhpMetaWells = [];
-    console.log('Warning: NHP-PIB Meta data.xlsx not found in root folder!');
-    return;
-  }
-  try {
-    const workbook = XLSX.readFile(PIB_NHP_XLSX_PATH);
-
-    if (workbook.SheetNames.includes('PIB')) {
-      const pibRows = XLSX.utils.sheet_to_json(workbook.Sheets['PIB'], { defval: '' });
-      pibMetaWells = pibRows
-        .map((r) => mapRowToWell(r, 'PIB'))
-        .filter((w) => w.well_id);
-      console.log(`Memory Loaded: ${pibMetaWells.length} PIB wells ready!`);
-    }
-
-    if (workbook.SheetNames.includes('NHP')) {
-      const nhpRows = XLSX.utils.sheet_to_json(workbook.Sheets['NHP'], { defval: '' });
-      nhpMetaWells = nhpRows
-        .map((r) => mapRowToWell(r, 'NHP'))
-        .filter((w) => w.well_id);
-      console.log(`Memory Loaded: ${nhpMetaWells.length} NHP wells ready!`);
-    }
-  } catch (err) {
-    console.log('Error reading NHP-PIB Meta data.xlsx:', err.message);
-  }
-}
-
-function reloadAllMetaMemory() {
-  loadGwmrCsvMemory();
-  loadPibNhpExcelMemory();
-}
-
-reloadAllMetaMemory();
-
-// ---------------- DMS WELL ID GENERATOR ----------------
-function toDmsPart(val, degDigits) {
-  const abs = Math.abs(Number(val));
-  const deg = Math.floor(abs);
-  const remMin = (abs - deg) * 60;
-  const min = Math.floor(remMin);
-  const sec = Math.round((remMin - min) * 60);
-  const dStr = String(deg).padStart(degDigits, '0');
-  const mStr = String(min).padStart(2, '0');
-  const sStr = String(sec % 60).padStart(2, '0');
-  return `${dStr}${mStr}${sStr}`;
-}
-
-function generateDmsWellId(lat, lon, existingSet) {
-  const latNum = Number(lat);
-  const lonNum = Number(lon);
-  if (Number.isNaN(latNum) || Number.isNaN(lonNum)) return '';
-  const prefix = `W${toDmsPart(latNum, 2)}${toDmsPart(lonNum, 3)}`;
-  for (let i = 1; i <= 99; i++) {
-    const candidate = `${prefix}${String(i).padStart(2, '0')}`;
-    if (!existingSet.has(candidate.toLowerCase())) return candidate;
-  }
-  return `${prefix}${Date.now().toString().slice(-2)}`;
-}
-
-// ---------------- META FILE APPEND (LAST ROW, HEADERS UNTOUCHED) ----------------
-function appendWellToMetaFiles(well) {
-  const proj = String(well.project_name || '').trim().toUpperCase();
-
-  if (proj === 'GWMR' && fs.existsSync(GWMR_CSV_PATH)) {
-    const wb = XLSX.readFile(GWMR_CSV_PATH);
-    const sheetName = wb.SheetNames[0];
-    const ws = wb.Sheets[sheetName];
-    const headers = XLSX.utils.sheet_to_json(ws, { header: 1 })[0] || [
-      'Well ID ',
-      'Well_Type',
-      'district',
-      'Block_Taluk',
-      'village',
-      'Easting',
-      'Northing'
-    ];
-    const rowObj = {};
-    headers.forEach((h) => {
-      const key = String(h || '').trim().toLowerCase();
-      if (key === 'well id') rowObj[h] = well.well_id;
-      else if (key === 'well_type') rowObj[h] = well.well_type;
-      else if (key === 'district') rowObj[h] = well.district;
-      else if (key === 'block_taluk') rowObj[h] = well.taluka;
-      else if (key === 'village') rowObj[h] = well.village;
-      else if (key === 'easting') rowObj[h] = well.longitude;
-      else if (key === 'northing') rowObj[h] = well.latitude;
-      else rowObj[h] = '';
-    });
-    XLSX.utils.sheet_add_json(ws, [rowObj], { origin: -1, skipHeader: true });
-    XLSX.writeFile(wb, GWMR_CSV_PATH);
-  }
-
-  if ((proj === 'PIB' || proj === 'NHP') && fs.existsSync(PIB_NHP_XLSX_PATH)) {
-    const wb = XLSX.readFile(PIB_NHP_XLSX_PATH);
-    const targetSheet = wb.Sheets[proj];
-    if (targetSheet) {
-      const headers = XLSX.utils.sheet_to_json(targetSheet, { header: 1 })[0] || [];
-      const rowObj = {};
-      headers.forEach((h) => {
-        const key = String(h || '').trim().toLowerCase();
-        if (key === 'wellno') rowObj[h] = well.well_id;
-        else if (key === 'dwlr_id') rowObj[h] = well.dwlr_id || '';
-        else if (key === 'district') rowObj[h] = well.district;
-        else if (key === 'block_taluk') rowObj[h] = well.taluka;
-        else if (key === 'village') rowObj[h] = well.village;
-        else if (key === 'easting') rowObj[h] = well.longitude;
-        else if (key === 'northing') rowObj[h] = well.latitude;
-        else if (key === 'well_type') rowObj[h] = well.well_type;
-        else if (key === 'project') rowObj[h] = proj;
-        else rowObj[h] = '';
-      });
-      XLSX.utils.sheet_add_json(targetSheet, [rowObj], { origin: -1, skipHeader: true });
-      XLSX.writeFile(wb, PIB_NHP_XLSX_PATH);
-    }
-  }
-
-  reloadAllMetaMemory();
-}
-
 // ---------------- GOOGLE SHEETS DATABASE HELPER ----------------
 const SHEET_HEADERS = {
   Users: [
@@ -221,10 +55,28 @@ const SHEET_HEADERS = {
     'id', 'project_name', 'submitted_by', 'season', 'district', 'taluka',
     'village', 'well_type', 'well_id', 'water_level', 'ec', 'temperature',
     'latitude', 'longitude', 'entry_datetime', 'remarks', 'created_at'
+  ],
+  PIB_Meta: [
+    'WellNo', 'DWLR_ID', 'District', 'Block_Taluk', 'Village', 'Basin',
+    'Sub_basin', 'Geology', 'Easting', 'Northing', 'Well_Type', 'Well_subtype',
+    'Well_Depth', 'Aquifer Tapped', 'Well_use', 'MP', 'RL', 'Category', 'Project'
+  ],
+  NHP_Meta: [
+    'WellNo', 'DWLR_ID', 'District', 'Block_Taluk', 'Village', 'Basin',
+    'Sub_basin', 'Geology', 'Easting', 'Northing', 'Well_Type', 'Well_subtype',
+    'Well_Depth', 'Aquifer Tapped', 'Well_use', 'MP', 'RL', 'Category', 'Project'
+  ],
+  GWMR_Meta: [
+    'Well ID ', 'Well_Type', 'district', 'Block_Taluk', 'village', 'Easting', 'Northing'
+  ],
+  NAQUIM_Meta: [
+    'WellNo', 'DWLR_ID', 'District', 'Block_Taluk', 'Village', 'Easting',
+    'Northing', 'Well_Type', 'Project'
   ]
 };
 
 let sheetsClientPromise = null;
+let sheetMetaCache = null;
 
 function getServiceAccountCredentials() {
   if (process.env.GOOGLE_SERVICE_ACCOUNT_JSON) {
@@ -259,17 +111,31 @@ async function getSheetsClient() {
   return sheetsClientPromise;
 }
 
+async function getSpreadsheetTitles(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && sheetMetaCache && now - sheetMetaCache.ts < 5 * 60 * 1000) {
+    return sheetMetaCache.titles;
+  }
+  const sheets = await getSheetsClient();
+  const meta = await sheets.spreadsheets.get({ spreadsheetId: SPREADSHEET_ID });
+  const titles = (meta.data.sheets || []).map((s) => s.properties.title);
+  sheetMetaCache = { ts: now, titles };
+  return titles;
+}
+
 async function ensureSheetTabAndHeaders(tabName) {
   const sheets = await getSheetsClient();
   const expectedHeaders = SHEET_HEADERS[tabName] || [];
-  const meta = await sheets.spreadsheets.get({ spreadsheetId: SPREADSHEET_ID });
-  const existingTitles = (meta.data.sheets || []).map((s) => s.properties.title);
+  let existingTitles = await getSpreadsheetTitles(false);
+
   if (!existingTitles.includes(tabName)) {
     await sheets.spreadsheets.batchUpdate({
       spreadsheetId: SPREADSHEET_ID,
       requestBody: { requests: [{ addSheet: { properties: { title: tabName } } }] }
     });
+    existingTitles = await getSpreadsheetTitles(true);
   }
+
   const readRes = await sheets.spreadsheets.values.get({
     spreadsheetId: SPREADSHEET_ID,
     range: `${tabName}!A1:Z1`
@@ -285,29 +151,35 @@ async function ensureSheetTabAndHeaders(tabName) {
   }
 }
 
-async function readSheetObjects(tabName) {
+async function readSheetRaw(tabName) {
   await ensureSheetTabAndHeaders(tabName);
   const sheets = await getSheetsClient();
   const res = await sheets.spreadsheets.values.get({
     spreadsheetId: SPREADSHEET_ID,
-    range: `${tabName}!A1:Z5000`
+    range: `${tabName}!A:Z`
   });
   const rows = res.data.values || [];
-  if (rows.length <= 1) return [];
+  if (rows.length === 0) return { headers: SHEET_HEADERS[tabName] || [], rows: [] };
   const headers = rows[0].map((h) => String(h || '').trim());
-  return rows
+  const dataRows = rows
     .slice(1)
-    .filter((r) => r.some((cell) => String(cell ?? '').trim() !== ''))
-    .map((r, idx) => {
-      const obj = { _rowNumber: idx + 2 };
-      headers.forEach((h, cIdx) => {
-        if (h) obj[h] = r[cIdx] !== undefined ? String(r[cIdx]) : '';
-      });
-      if (obj.id !== undefined && obj.id !== '' && !Number.isNaN(Number(obj.id))) {
-        obj.id = Number(obj.id);
-      }
-      return obj;
+    .filter((r) => r.some((cell) => String(cell ?? '').trim() !== ''));
+  return { headers, rows: dataRows };
+}
+
+async function readSheetObjects(tabName) {
+  const { headers, rows } = await readSheetRaw(tabName);
+  if (rows.length === 0) return [];
+  return rows.map((r, idx) => {
+    const obj = { _rowNumber: idx + 2 };
+    headers.forEach((h, cIdx) => {
+      if (h) obj[h] = r[cIdx] !== undefined ? String(r[cIdx]) : '';
     });
+    if (obj.id !== undefined && obj.id !== '' && !Number.isNaN(Number(obj.id))) {
+      obj.id = Number(obj.id);
+    }
+    return obj;
+  });
 }
 
 async function appendSheetRow(tabName, rowObject) {
@@ -317,10 +189,17 @@ async function appendSheetRow(tabName, rowObject) {
     spreadsheetId: SPREADSHEET_ID,
     range: `${tabName}!A1:Z1`
   });
-  const headers = ((res.data.values && res.data.values[0]) || SHEET_HEADERS[tabName] || []).map((h) =>
-    String(h || '').trim()
-  );
-  const valuesRow = headers.map((h) => (rowObject[h] !== undefined ? String(rowObject[h]) : ''));
+  const rawHeaders = (res.data.values && res.data.values[0]) || SHEET_HEADERS[tabName] || [];
+  const valuesRow = rawHeaders.map((h) => {
+    const exactKey = String(h || '');
+    const trimmedKey = exactKey.trim().toLowerCase();
+    if (rowObject[exactKey] !== undefined) return String(rowObject[exactKey]);
+    const matchKey = Object.keys(rowObject).find(
+      (k) => String(k).trim().toLowerCase() === trimmedKey
+    );
+    return matchKey !== undefined ? String(rowObject[matchKey]) : '';
+  });
+
   await sheets.spreadsheets.values.append({
     spreadsheetId: SPREADSHEET_ID,
     range: `${tabName}!A:Z`,
@@ -358,6 +237,124 @@ function getNextId(items) {
   return maxId + 1;
 }
 
+// ---------------- META DATA MEMORY CACHE (FROM GOOGLE SHEETS) ----------------
+let metaCache = {
+  ts: 0,
+  PIB: [],
+  NHP: [],
+  GWMR: [],
+  NAQUIM: []
+};
+
+function mapRowToWell(r, projectName) {
+  const cleanRow = {};
+  Object.keys(r).forEach((k) => {
+    cleanRow[k.trim().toLowerCase()] = String(r[k] ?? '').trim();
+  });
+
+  const getVal = (keys) => {
+    for (const k of keys) {
+      if (cleanRow[k] !== undefined && cleanRow[k] !== '') return cleanRow[k];
+    }
+    return '';
+  };
+
+  return {
+    project_name: projectName,
+    well_id: getVal(['wellno', 'well id', 'well_id', 'wellid', 'site id', 'id']),
+    dwlr_id: getVal(['dwlr_id', 'dwlrid']),
+    well_type: getVal(['well_type', 'well type', 'welltype', 'type']),
+    district: getVal(['district', 'dist']),
+    taluka: getVal(['block_taluk', 'taluka', 'taluk', 'block', 'subdistrict']),
+    village: getVal(['village', 'vill']),
+    longitude: getVal(['easting', 'longitude', 'long', 'lon']),
+    latitude: getVal(['northing', 'latitude', 'lat'])
+  };
+}
+
+async function reloadAllMetaMemory(force = false) {
+  const now = Date.now();
+  if (!force && metaCache.ts && now - metaCache.ts < 60 * 1000) {
+    return metaCache;
+  }
+
+  const next = { ts: now, PIB: [], NHP: [], GWMR: [], NAQUIM: [] };
+  for (const proj of VALID_PROJECTS) {
+    const tab = META_TABS[proj];
+    try {
+      const rows = await readSheetObjects(tab);
+      next[proj] = rows
+        .map((r) => mapRowToWell(r, proj))
+        .filter((w) => w.well_id);
+    } catch (err) {
+      console.log(`Error loading ${tab}:`, err.message);
+      next[proj] = metaCache[proj] || [];
+    }
+  }
+
+  metaCache = next;
+  console.log(
+    `Meta Cache Loaded from Google Sheets -> PIB: ${metaCache.PIB.length}, NHP: ${metaCache.NHP.length}, GWMR: ${metaCache.GWMR.length}, NAQUIM: ${metaCache.NAQUIM.length}`
+  );
+  return metaCache;
+}
+
+async function appendWellToMetaSheet(well) {
+  const proj = String(well.project_name || '').trim().toUpperCase();
+  const tab = META_TABS[proj];
+  if (!tab) return;
+
+  const rowObj = {
+    WellNo: well.well_id,
+    'Well ID ': well.well_id,
+    DWLR_ID: well.dwlr_id || '',
+    District: well.district,
+    district: well.district,
+    Block_Taluk: well.taluka,
+    Village: well.village,
+    village: well.village,
+    Easting: well.longitude,
+    Northing: well.latitude,
+    Well_Type: well.well_type,
+    Well_subtype: '',
+    Well_Depth: '',
+    'Aquifer Tapped': '',
+    Well_use: '',
+    MP: '',
+    RL: '',
+    Category: '',
+    Project: proj
+  };
+
+  await appendSheetRow(tab, rowObj);
+  await reloadAllMetaMemory(true);
+}
+
+// ---------------- DMS WELL ID GENERATOR ----------------
+function toDmsPart(val, degDigits) {
+  const abs = Math.abs(Number(val));
+  const deg = Math.floor(abs);
+  const remMin = (abs - deg) * 60;
+  const min = Math.floor(remMin);
+  const sec = Math.round((remMin - min) * 60);
+  const dStr = String(deg).padStart(degDigits, '0');
+  const mStr = String(min).padStart(2, '0');
+  const sStr = String(sec % 60).padStart(2, '0');
+  return `${dStr}${mStr}${sStr}`;
+}
+
+function generateDmsWellId(lat, lon, existingSet) {
+  const latNum = Number(lat);
+  const lonNum = Number(lon);
+  if (Number.isNaN(latNum) || Number.isNaN(lonNum)) return '';
+  const prefix = `W${toDmsPart(latNum, 2)}${toDmsPart(lonNum, 3)}`;
+  for (let i = 1; i <= 99; i++) {
+    const candidate = `${prefix}${String(i).padStart(2, '0')}`;
+    if (!existingSet.has(candidate.toLowerCase())) return candidate;
+  }
+  return `${prefix}${Date.now().toString().slice(-2)}`;
+}
+
 async function initGoogleSheetDatabase() {
   try {
     await ensureSheetTabAndHeaders('Users');
@@ -385,6 +382,8 @@ async function initGoogleSheetDatabase() {
       });
       console.log('Default admin user created in Google Sheet (Users tab).');
     }
+
+    await reloadAllMetaMemory(true);
     console.log(`Google Sheet Database Connected (${SPREADSHEET_ID})!`);
   } catch (err) {
     console.error('Google Sheet Init Error:', err.message);
@@ -583,11 +582,10 @@ app.get('/api/users', checkAuth('admin'), async (req, res) => {
 });
 
 // ---------------- WELLS & META ROUTES ----------------
-const VALID_PROJECTS = ['PIB', 'NHP', 'GWMR', 'NAQUIM'];
-
 async function getAllExistingWellIdsSet() {
+  const cache = await reloadAllMetaMemory(false);
   const set = new Set();
-  [...gwmrMetaWells, ...pibMetaWells, ...nhpMetaWells].forEach((w) => {
+  [...cache.PIB, ...cache.NHP, ...cache.GWMR, ...cache.NAQUIM].forEach((w) => {
     if (w.well_id) set.add(String(w.well_id).trim().toLowerCase());
   });
   try {
@@ -672,13 +670,13 @@ app.post('/api/create-well', checkLoggedIn, async (req, res) => {
     };
 
     await appendSheetRow('Wells', cleanWell);
-    appendWellToMetaFiles(cleanWell);
+    await appendWellToMetaSheet(cleanWell);
 
     const projDisplay = cleanProj === 'GWMR' ? 'Ground Water Monitoring' : cleanProj;
     res.json({
       success: true,
       well: cleanWell,
-      message: `Unique Well ID "${cleanWell.well_id}" created and added to ${projDisplay} meta sheet!`
+      message: `Unique Well ID "${cleanWell.well_id}" created and added to ${META_TABS[cleanProj]} (${projDisplay})!`
     });
   } catch (err) {
     res.json({ success: false, message: 'Error saving new Well ID: ' + err.message });
@@ -686,45 +684,91 @@ app.post('/api/create-well', checkLoggedIn, async (req, res) => {
 });
 
 app.get('/api/well-counts', checkAuth('admin'), async (req, res) => {
-  reloadAllMetaMemory();
-  let naquimCount = 0;
   try {
-    const sheetWells = await readSheetObjects('Wells');
-    naquimCount = sheetWells.filter(
-      (w) => String(w.project_name || '').trim().toUpperCase() === 'NAQUIM'
-    ).length;
-  } catch (_) {}
-
-  const counts = {
-    PIB: pibMetaWells.length,
-    NHP: nhpMetaWells.length,
-    GWMR: gwmrMetaWells.length,
-    NAQUIM: naquimCount
-  };
-  counts.TOTAL = counts.PIB + counts.NHP + counts.GWMR + counts.NAQUIM;
-  res.json(counts);
+    const cache = await reloadAllMetaMemory(req.query.refresh === '1');
+    const counts = {
+      PIB: cache.PIB.length,
+      NHP: cache.NHP.length,
+      GWMR: cache.GWMR.length,
+      NAQUIM: cache.NAQUIM.length
+    };
+    counts.TOTAL = counts.PIB + counts.NHP + counts.GWMR + counts.NAQUIM;
+    res.json(counts);
+  } catch (err) {
+    res.json({ PIB: 0, NHP: 0, GWMR: 0, NAQUIM: 0, TOTAL: 0 });
+  }
 });
 
 app.get('/api/wells', async (req, res) => {
   const project = req.query.project ? String(req.query.project).trim().toUpperCase() : '';
   try {
+    const cache = await reloadAllMetaMemory(req.query.refresh === '1');
     const sheetWells = await readSheetObjects('Wells');
     const customWells = (project
       ? sheetWells.filter((w) => String(w.project_name || '').trim().toUpperCase() === project)
       : sheetWells
     ).sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
 
-    if (project === 'GWMR') return res.json([...customWells, ...gwmrMetaWells]);
-    if (project === 'PIB') return res.json([...customWells, ...pibMetaWells]);
-    if (project === 'NHP') return res.json([...customWells, ...nhpMetaWells]);
-    if (project) return res.json(customWells);
+    const metaList = project
+      ? cache[project] || []
+      : [...cache.GWMR, ...cache.PIB, ...cache.NHP, ...cache.NAQUIM];
 
-    res.json([...customWells, ...gwmrMetaWells, ...pibMetaWells, ...nhpMetaWells]);
+    const seenIds = new Set(customWells.map((w) => String(w.well_id || '').trim().toLowerCase()));
+    const dedupedMeta = metaList.filter((w) => {
+      const k = String(w.well_id || '').trim().toLowerCase();
+      if (!k || seenIds.has(k)) return false;
+      seenIds.add(k);
+      return true;
+    });
+
+    res.json([...customWells, ...dedupedMeta]);
   } catch (err) {
-    if (project === 'GWMR') return res.json(gwmrMetaWells);
-    if (project === 'PIB') return res.json(pibMetaWells);
-    if (project === 'NHP') return res.json(nhpMetaWells);
-    res.json([...gwmrMetaWells, ...pibMetaWells, ...nhpMetaWells]);
+    res.json([]);
+  }
+});
+
+// ---------------- PROJECT-WISE META EXPORT (ADMIN) ----------------
+app.get('/api/export-meta', checkAuth('admin'), async (req, res) => {
+  try {
+    const proj = String(req.query.project || 'ALL').trim().toUpperCase();
+    const format = String(req.query.format || 'xlsx').trim().toLowerCase() === 'csv' ? 'csv' : 'xlsx';
+    const targets = proj === 'ALL' ? VALID_PROJECTS : [proj];
+
+    if (targets.some((p) => !VALID_PROJECTS.includes(p))) {
+      return res.status(400).send('Invalid project.');
+    }
+
+    const workbook = XLSX.utils.book_new();
+    let firstCsv = '';
+
+    for (const p of targets) {
+      const tab = META_TABS[p];
+      const { headers, rows } = await readSheetRaw(tab);
+      const aoa = [headers, ...rows];
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      XLSX.utils.book_append_sheet(workbook, ws, tab);
+      if (!firstCsv) {
+        firstCsv = XLSX.utils.sheet_to_csv(ws);
+      }
+    }
+
+    if (format === 'csv' && targets.length === 1) {
+      const fileName = `CGWB_${META_TABS[targets[0]]}.csv`;
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+      return res.send(firstCsv);
+    }
+
+    const fileName = `CGWB_${proj === 'ALL' ? 'All_Meta_Sheets' : META_TABS[proj]}.xlsx`;
+    const buf = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    res.send(buf);
+  } catch (err) {
+    res.status(500).send('Error exporting meta data: ' + err.message);
   }
 });
 
@@ -868,9 +912,13 @@ app.get('/api/export-excel', checkAuth('admin'), async (req, res) => {
     XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
 
     const fileName = `CGWB_${sheetName}_Report.xlsx`;
-    const filePath = path.join(__dirname, fileName);
-    XLSX.writeFile(workbook, filePath);
-    res.download(filePath);
+    const buf = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    res.send(buf);
   } catch (err) {
     res.status(500).send('Error exporting Excel: ' + err.message);
   }
