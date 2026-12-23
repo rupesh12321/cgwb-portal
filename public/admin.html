@@ -242,28 +242,7 @@
   <div class="container mt-3 mt-md-4 mb-5 px-3">
     <div id="adminGlobalAlert" class="alert d-none fw-bold"></div>
 
-    <!-- 1. Export / Excel Download Section -->
-    <div class="admin-card p-3 p-md-4 mb-4">
-      <div class="row g-2 align-items-end">
-        <div class="col-md-3 col-6">
-          <label class="form-label small fw-bold text-secondary mb-1">From Date (Optional)</label>
-          <input type="date" id="fromDate" class="form-control">
-        </div>
-        <div class="col-md-3 col-6">
-          <label class="form-label small fw-bold text-secondary mb-1">To Date (Optional)</label>
-          <input type="date" id="toDate" class="form-control">
-        </div>
-        <div class="col-md-6 col-12 d-flex flex-wrap gap-2">
-          <button type="button" class="btn btn-dark fw-bold px-3" onclick="downloadExcel('ALL')">Download All Projects</button>
-          <button type="button" class="btn btn-outline-primary fw-bold" onclick="downloadExcel('PIB')">Download PIB Excel</button>
-          <button type="button" class="btn btn-outline-success fw-bold" onclick="downloadExcel('NHP')">Download NHP Excel</button>
-          <button type="button" class="btn btn-outline-warning fw-bold text-dark" onclick="downloadExcel('GWMR')">Download Ground Water Monitoring Excel</button>
-          <button type="button" class="btn btn-outline-secondary fw-bold" style="color:#6b21a8;border-color:#7e22ce;" onclick="downloadExcel('NAQUIM')">Download NAQUIM Excel</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 2. Project Summary Cards (Real Meta Well Counts) -->
+    <!-- 1. Project Summary Cards (Sabse Upar) -->
     <div class="section-title">Project Summary Cards (Total Wells)</div>
     <div class="row g-3 mb-4">
       <div class="col-md-2 col-6">
@@ -303,71 +282,7 @@
       </div>
     </div>
 
-    <!-- 3. Create New Well ID (Right below Project Cards) -->
-    <div class="admin-card mb-4" style="border:2px solid #0284c7;">
-      <div class="admin-card-header d-flex flex-wrap justify-content-between align-items-center gap-2" style="background:linear-gradient(135deg,#062b52,#0284c7);color:#fff;">
-        <div>
-          <h5 class="fw-bold mb-0">Create New Well ID (Auto DMS Format)</h5>
-          <small style="opacity:0.9;">Add new wells directly into project Google Sheet Meta tabs.</small>
-        </div>
-        <span class="badge bg-warning text-dark fw-bold px-3 py-2">Meta Writer</span>
-      </div>
-      <div class="p-3 p-md-4">
-        <div id="wellAlert" class="alert d-none fw-bold"></div>
-        <form id="createWellForm" class="row g-3">
-          <div class="col-md-3 col-12">
-            <label class="form-label small fw-bold">Project *</label>
-            <select id="w_project" class="form-select" required>
-              <option value="PIB">PIB</option>
-              <option value="NHP">NHP</option>
-              <option value="GWMR">Ground Water Monitoring</option>
-              <option value="NAQUIM">NAQUIM</option>
-            </select>
-          </div>
-          <div class="col-md-3 col-12">
-            <label class="form-label small fw-bold">Well ID (Auto DMS) *</label>
-            <div class="input-group">
-              <input type="text" id="w_well_id" class="form-control" placeholder="e.g. W195414077345601" required>
-              <button type="button" class="btn btn-outline-primary fw-bold" onclick="autoFillAdminWellId(true)">Auto</button>
-            </div>
-          </div>
-          <div class="col-md-3 col-12">
-            <label class="form-label small fw-bold">District *</label>
-            <input type="text" id="w_district" class="form-control" placeholder="District" required>
-          </div>
-          <div class="col-md-3 col-12">
-            <label class="form-label small fw-bold">Taluka / Block *</label>
-            <input type="text" id="w_taluka" class="form-control" placeholder="Taluka" required>
-          </div>
-          <div class="col-md-3 col-12">
-            <label class="form-label small fw-bold">Village *</label>
-            <input type="text" id="w_village" class="form-control" placeholder="Village" required>
-          </div>
-          <div class="col-md-3 col-12">
-            <label class="form-label small fw-bold">Well Type</label>
-            <select id="w_well_type" class="form-select">
-              <option value="Bore Well">Bore Well</option>
-              <option value="Dug Well">Dug Well</option>
-              <option value="Piezo Well">Piezo Well</option>
-              <option value="Hand Pump">Hand Pump</option>
-            </select>
-          </div>
-          <div class="col-md-3 col-12">
-            <label class="form-label small fw-bold">Latitude *</label>
-            <input type="text" id="w_lat" class="form-control" placeholder="e.g. 21.145800" required>
-          </div>
-          <div class="col-md-3 col-12">
-            <label class="form-label small fw-bold">Longitude *</label>
-            <input type="text" id="w_lon" class="form-control" placeholder="e.g. 79.088200" required>
-          </div>
-          <div class="col-12">
-            <button type="submit" class="btn btn-primary fw-bold px-4 py-2">Create &amp; Save Well ID</button>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <!-- 4. Download Project Meta Data (Google Sheets) — Right below Well Create -->
+    <!-- 2. Download Project Meta Data (Google Sheets) -->
     <div class="admin-card mb-4">
       <div class="admin-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
@@ -433,7 +348,7 @@
       </div>
     </div>
 
-    <!-- 5. Create New Field User & Manage Access — Right below Meta Download -->
+    <!-- 3. Create New Field User & Manage Access -->
     <div class="admin-card mb-4">
       <div class="admin-card-header">
         <h5 class="fw-bold text-dark mb-0">Create New Field User &amp; Manage Access</h5>
@@ -479,6 +394,91 @@
             <button type="submit" class="btn btn-success fw-bold px-4 py-2">Create User</button>
           </div>
         </form>
+      </div>
+    </div>
+
+    <!-- 4. Create New Well ID (Auto DMS Format) -->
+    <div class="admin-card mb-4" style="border:2px solid #0284c7;">
+      <div class="admin-card-header d-flex flex-wrap justify-content-between align-items-center gap-2" style="background:linear-gradient(135deg,#062b52,#0284c7);color:#fff;">
+        <div>
+          <h5 class="fw-bold mb-0">Create New Well ID (Auto DMS Format)</h5>
+          <small style="opacity:0.9;">Add new wells directly into project Google Sheet Meta tabs.</small>
+        </div>
+        <span class="badge bg-warning text-dark fw-bold px-3 py-2">Meta Writer</span>
+      </div>
+      <div class="p-3 p-md-4">
+        <div id="wellAlert" class="alert d-none fw-bold"></div>
+        <form id="createWellForm" class="row g-3">
+          <div class="col-md-3 col-12">
+            <label class="form-label small fw-bold">Project *</label>
+            <select id="w_project" class="form-select" required>
+              <option value="PIB">PIB</option>
+              <option value="NHP">NHP</option>
+              <option value="GWMR">Ground Water Monitoring</option>
+              <option value="NAQUIM">NAQUIM</option>
+            </select>
+          </div>
+          <div class="col-md-3 col-12">
+            <label class="form-label small fw-bold">Well ID (Auto DMS) *</label>
+            <div class="input-group">
+              <input type="text" id="w_well_id" class="form-control" placeholder="e.g. W195414077345601" required>
+              <button type="button" class="btn btn-outline-primary fw-bold" onclick="autoFillAdminWellId(true)">Auto</button>
+            </div>
+          </div>
+          <div class="col-md-3 col-12">
+            <label class="form-label small fw-bold">District *</label>
+            <input type="text" id="w_district" class="form-control" placeholder="District" required>
+          </div>
+          <div class="col-md-3 col-12">
+            <label class="form-label small fw-bold">Taluka / Block *</label>
+            <input type="text" id="w_taluka" class="form-control" placeholder="Taluka" required>
+          </div>
+          <div class="col-md-3 col-12">
+            <label class="form-label small fw-bold">Village *</label>
+            <input type="text" id="w_village" class="form-control" placeholder="Village" required>
+          </div>
+          <div class="col-md-3 col-12">
+            <label class="form-label small fw-bold">Well Type</label>
+            <select id="w_well_type" class="form-select">
+              <option value="Bore Well">Bore Well</option>
+              <option value="Dug Well">Dug Well</option>
+              <option value="Piezo Well">Piezo Well</option>
+              <option value="Hand Pump">Hand Pump</option>
+            </select>
+          </div>
+          <div class="col-md-3 col-12">
+            <label class="form-label small fw-bold">Latitude *</label>
+            <input type="text" id="w_lat" class="form-control" placeholder="e.g. 21.145800" required>
+          </div>
+          <div class="col-md-3 col-12">
+            <label class="form-label small fw-bold">Longitude *</label>
+            <input type="text" id="w_lon" class="form-control" placeholder="e.g. 79.088200" required>
+          </div>
+          <div class="col-12">
+            <button type="submit" class="btn btn-primary fw-bold px-4 py-2">Create &amp; Save Well ID</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- 5. Project-wise Excel Data Download -->
+    <div class="admin-card p-3 p-md-4 mb-4">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-3 col-6">
+          <label class="form-label small fw-bold text-secondary mb-1">From Date (Optional)</label>
+          <input type="date" id="fromDate" class="form-control">
+        </div>
+        <div class="col-md-3 col-6">
+          <label class="form-label small fw-bold text-secondary mb-1">To Date (Optional)</label>
+          <input type="date" id="toDate" class="form-control">
+        </div>
+        <div class="col-md-6 col-12 d-flex flex-wrap gap-2">
+          <button type="button" class="btn btn-dark fw-bold px-3" onclick="downloadExcel('ALL')">Download All Projects</button>
+          <button type="button" class="btn btn-outline-primary fw-bold" onclick="downloadExcel('PIB')">Download PIB Excel</button>
+          <button type="button" class="btn btn-outline-success fw-bold" onclick="downloadExcel('NHP')">Download NHP Excel</button>
+          <button type="button" class="btn btn-outline-warning fw-bold text-dark" onclick="downloadExcel('GWMR')">Download Ground Water Monitoring Excel</button>
+          <button type="button" class="btn btn-outline-secondary fw-bold" style="color:#6b21a8;border-color:#7e22ce;" onclick="downloadExcel('NAQUIM')">Download NAQUIM Excel</button>
+        </div>
       </div>
     </div>
 
