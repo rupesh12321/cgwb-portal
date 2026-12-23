@@ -13,6 +13,9 @@ const PORT = process.env.PORT || 3000;
 const SPREADSHEET_ID =
   process.env.GOOGLE_SHEET_ID || '1f_oGkCDSCogGcl1JkyR4N7Beczs6KIm1Mgrnan_w548';
 
+const GWMR_CSV_PATH = path.join(__dirname, 'GWMR Meta Data.csv');
+const PIB_NHP_XLSX_PATH = path.join(__dirname, 'NHP-PIB Meta data.xlsx');
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(
@@ -23,7 +26,6 @@ app.use(
   })
 );
 
-// Ensure Service Worker updates immediately on mobile/PWA
 app.get('/pwabuilder-sw.js', (req, res) => {
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
   res.setHeader('Service-Worker-Allowed', '/');
@@ -32,7 +34,6 @@ app.get('/pwabuilder-sw.js', (req, res) => {
 
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Global Meta Data Arrays in Memory
 let gwmrMetaWells = [];
 let pibMetaWells = [];
 let nhpMetaWells = [];
@@ -44,7 +45,7 @@ function mapRowToWell(r, projectName) {
   });
 
   const getVal = (keys) => {
-    for (let k of keys) {
+    for (const k of keys) {
       if (cleanRow[k] !== undefined && cleanRow[k] !== '') return cleanRow[k];
     }
     return '';
@@ -64,101 +65,153 @@ function mapRowToWell(r, projectName) {
 }
 
 function loadGwmrCsvMemory() {
-  const csvPath = path.join(__dirname, 'GWMR Meta Data.csv');
-  if (!fs.existsSync(csvPath)) {
-    console.log('Warning: GWMR Meta Data.csv not found in root folder.');
+  if (!fs.existsSync(GWMR_CSV_PATH)) {
+    gwmrMetaWells = [];
     return;
   }
   try {
-    const workbook = XLSX.readFile(csvPath);
+    const workbook = XLSX.readFile(GWMR_CSV_PATH);
     const sheetName = workbook.SheetNames[0];
     const rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { defval: '' });
     gwmrMetaWells = rows
       .map((r) => mapRowToWell(r, 'GWMR'))
       .filter((w) => w.well_id && w.latitude && w.longitude);
-    console.log(`Memory Loaded: ${gwmrMetaWells.length} Ground Water Monitoring (GWMR) wells ready!`);
   } catch (err) {
     console.log('Error reading GWMR CSV:', err.message);
   }
 }
 
 function loadPibNhpExcelMemory() {
-  const excelPath = path.join(__dirname, 'NHP-PIB Meta data.xlsx');
-  if (!fs.existsSync(excelPath)) {
-    console.log('Warning: NHP-PIB Meta data.xlsx not found in root folder!');
+  if (!fs.existsSync(PIB_NHP_XLSX_PATH)) {
+    pibMetaWells = [];
+    nhpMetaWells = [];
     return;
   }
   try {
-    const workbook = XLSX.readFile(excelPath);
-
+    const workbook = XLSX.readFile(PIB_NHP_XLSX_PATH);
     if (workbook.SheetNames.includes('PIB')) {
       const pibRows = XLSX.utils.sheet_to_json(workbook.Sheets['PIB'], { defval: '' });
       pibMetaWells = pibRows
         .map((r) => mapRowToWell(r, 'PIB'))
-        .filter((w) => w.well_id && w.latitude && w.longitude);
-      console.log(`Memory Loaded: ${pibMetaWells.length} PIB wells ready!`);
+        .filter((w) => w.well_id);
     }
-
     if (workbook.SheetNames.includes('NHP')) {
       const nhpRows = XLSX.utils.sheet_to_json(workbook.Sheets['NHP'], { defval: '' });
       nhpMetaWells = nhpRows
         .map((r) => mapRowToWell(r, 'NHP'))
-        .filter((w) => w.well_id && w.latitude && w.longitude);
-      console.log(`Memory Loaded: ${nhpMetaWells.length} NHP wells ready!`);
+        .filter((w) => w.well_id);
     }
   } catch (err) {
     console.log('Error reading NHP-PIB Meta data.xlsx:', err.message);
   }
 }
 
-loadGwmrCsvMemory();
-loadPibNhpExcelMemory();
+function reloadAllMetaMemory() {
+  loadGwmrCsvMemory();
+  loadPibNhpExcelMemory();
+}
+
+reloadAllMetaMemory();
+
+// ---------------- DMS WELL ID GENERATOR ----------------
+function toDmsPart(val, degDigits) {
+  const abs = Math.abs(Number(val));
+  const deg = Math.floor(abs);
+  const remMin = (abs - deg) * 60;
+  const min = Math.floor(remMin);
+  const sec = Math.round((remMin - min) * 60);
+  const dStr = String(deg).padStart(degDigits, '0');
+  const mStr = String(min).padStart(2, '0');
+  const sStr = String(sec % 60).padStart(2, '0');
+  return `${dStr}${mStr}${sStr}`;
+}
+
+function generateDmsWellId(lat, lon, existingSet) {
+  const latNum = Number(lat);
+  const lonNum = Number(lon);
+  if (Number.isNaN(latNum) || Number.isNaN(lonNum)) return '';
+  const prefix = `W${toDmsPart(latNum, 2)}${toDmsPart(lonNum, 3)}`;
+  for (let i = 1; i <= 99; i++) {
+    const candidate = `${prefix}${String(i).padStart(2, '0')}`;
+    if (!existingSet.has(candidate.toLowerCase())) return candidate;
+  }
+  return `${prefix}${Date.now().toString().slice(-2)}`;
+}
+
+// ---------------- META FILE APPEND (LAST ROW, HEADERS UNTOUCHED) ----------------
+function appendWellToMetaFiles(well) {
+  const proj = String(well.project_name || '').trim().toUpperCase();
+
+  if (proj === 'GWMR' && fs.existsSync(GWMR_CSV_PATH)) {
+    const wb = XLSX.readFile(GWMR_CSV_PATH);
+    const sheetName = wb.SheetNames[0];
+    const ws = wb.Sheets[sheetName];
+    const headers = XLSX.utils.sheet_to_json(ws, { header: 1 })[0] || [
+      'Well ID ',
+      'Well_Type',
+      'district',
+      'Block_Taluk',
+      'village',
+      'Easting',
+      'Northing'
+    ];
+    const rowObj = {};
+    headers.forEach((h) => {
+      const key = String(h || '').trim().toLowerCase();
+      if (key === 'well id') rowObj[h] = well.well_id;
+      else if (key === 'well_type') rowObj[h] = well.well_type;
+      else if (key === 'district') rowObj[h] = well.district;
+      else if (key === 'block_taluk') rowObj[h] = well.taluka;
+      else if (key === 'village') rowObj[h] = well.village;
+      else if (key === 'easting') rowObj[h] = well.longitude;
+      else if (key === 'northing') rowObj[h] = well.latitude;
+      else rowObj[h] = '';
+    });
+    XLSX.utils.sheet_add_json(ws, [rowObj], { origin: -1, skipHeader: true });
+    XLSX.writeFile(wb, GWMR_CSV_PATH);
+  }
+
+  if ((proj === 'PIB' || proj === 'NHP') && fs.existsSync(PIB_NHP_XLSX_PATH)) {
+    const wb = XLSX.readFile(PIB_NHP_XLSX_PATH);
+    const targetSheet = wb.Sheets[proj];
+    if (targetSheet) {
+      const headers = XLSX.utils.sheet_to_json(targetSheet, { header: 1 })[0] || [];
+      const rowObj = {};
+      headers.forEach((h) => {
+        const key = String(h || '').trim().toLowerCase();
+        if (key === 'wellno') rowObj[h] = well.well_id;
+        else if (key === 'dwlr_id') rowObj[h] = well.dwlr_id || '';
+        else if (key === 'district') rowObj[h] = well.district;
+        else if (key === 'block_taluk') rowObj[h] = well.taluka;
+        else if (key === 'village') rowObj[h] = well.village;
+        else if (key === 'easting') rowObj[h] = well.longitude;
+        else if (key === 'northing') rowObj[h] = well.latitude;
+        else if (key === 'well_type') rowObj[h] = well.well_type;
+        else if (key === 'project') rowObj[h] = proj;
+        else rowObj[h] = '';
+      });
+      XLSX.utils.sheet_add_json(targetSheet, [rowObj], { origin: -1, skipHeader: true });
+      XLSX.writeFile(wb, PIB_NHP_XLSX_PATH);
+    }
+  }
+
+  reloadAllMetaMemory();
+}
 
 // ---------------- GOOGLE SHEETS DATABASE HELPER ----------------
 const SHEET_HEADERS = {
   Users: [
-    'id',
-    'username',
-    'password',
-    'plain_password',
-    'role',
-    'full_name',
-    'designation',
-    'email',
-    'mobile',
-    'assigned_project'
+    'id', 'username', 'password', 'plain_password', 'role',
+    'full_name', 'designation', 'email', 'mobile', 'assigned_project'
   ],
   Wells: [
-    'id',
-    'project_name',
-    'well_id',
-    'district',
-    'taluka',
-    'village',
-    'well_type',
-    'latitude',
-    'longitude',
-    'created_by',
-    'created_at'
+    'id', 'project_name', 'well_id', 'district', 'taluka', 'village',
+    'well_type', 'latitude', 'longitude', 'created_by', 'created_at'
   ],
   Records: [
-    'id',
-    'project_name',
-    'submitted_by',
-    'season',
-    'district',
-    'taluka',
-    'village',
-    'well_type',
-    'well_id',
-    'water_level',
-    'ec',
-    'temperature',
-    'latitude',
-    'longitude',
-    'entry_datetime',
-    'remarks',
-    'created_at'
+    'id', 'project_name', 'submitted_by', 'season', 'district', 'taluka',
+    'village', 'well_type', 'well_id', 'water_level', 'ec', 'temperature',
+    'latitude', 'longitude', 'entry_datetime', 'remarks', 'created_at'
   ]
 };
 
@@ -178,9 +231,7 @@ function getServiceAccountCredentials() {
   if (fs.existsSync(localKeyPath)) {
     return JSON.parse(fs.readFileSync(localKeyPath, 'utf8'));
   }
-  throw new Error(
-    'Missing Google Service Account credentials. Set GOOGLE_SERVICE_ACCOUNT_JSON or GOOGLE_CLIENT_EMAIL + GOOGLE_PRIVATE_KEY.'
-  );
+  throw new Error('Missing Google Service Account credentials.');
 }
 
 async function getSheetsClient() {
@@ -200,27 +251,19 @@ async function getSheetsClient() {
 async function ensureSheetTabAndHeaders(tabName) {
   const sheets = await getSheetsClient();
   const expectedHeaders = SHEET_HEADERS[tabName] || [];
-
-  const meta = await sheets.spreadsheets.get({
-    spreadsheetId: SPREADSHEET_ID
-  });
+  const meta = await sheets.spreadsheets.get({ spreadsheetId: SPREADSHEET_ID });
   const existingTitles = (meta.data.sheets || []).map((s) => s.properties.title);
-
   if (!existingTitles.includes(tabName)) {
     await sheets.spreadsheets.batchUpdate({
       spreadsheetId: SPREADSHEET_ID,
-      requestBody: {
-        requests: [{ addSheet: { properties: { title: tabName } } }]
-      }
+      requestBody: { requests: [{ addSheet: { properties: { title: tabName } } }] }
     });
   }
-
   const readRes = await sheets.spreadsheets.values.get({
     spreadsheetId: SPREADSHEET_ID,
     range: `${tabName}!A1:Z1`
   });
   const firstRow = (readRes.data.values && readRes.data.values[0]) || [];
-
   if (firstRow.length === 0 && expectedHeaders.length > 0) {
     await sheets.spreadsheets.values.update({
       spreadsheetId: SPREADSHEET_ID,
@@ -238,10 +281,8 @@ async function readSheetObjects(tabName) {
     spreadsheetId: SPREADSHEET_ID,
     range: `${tabName}!A1:Z5000`
   });
-
   const rows = res.data.values || [];
   if (rows.length <= 1) return [];
-
   const headers = rows[0].map((h) => String(h || '').trim());
   return rows
     .slice(1)
@@ -251,7 +292,7 @@ async function readSheetObjects(tabName) {
       headers.forEach((h, cIdx) => {
         if (h) obj[h] = r[cIdx] !== undefined ? String(r[cIdx]) : '';
       });
-      if (obj.id !== undefined && obj.id !== '' && !isNaN(Number(obj.id))) {
+      if (obj.id !== undefined && obj.id !== '' && !Number.isNaN(Number(obj.id))) {
         obj.id = Number(obj.id);
       }
       return obj;
@@ -268,7 +309,6 @@ async function appendSheetRow(tabName, rowObject) {
   const headers = ((res.data.values && res.data.values[0]) || SHEET_HEADERS[tabName] || []).map((h) =>
     String(h || '').trim()
   );
-
   const valuesRow = headers.map((h) => (rowObject[h] !== undefined ? String(rowObject[h]) : ''));
   await sheets.spreadsheets.values.append({
     spreadsheetId: SPREADSHEET_ID,
@@ -278,81 +318,13 @@ async function appendSheetRow(tabName, rowObject) {
   });
 }
 
-async function updateSheetCell(tabName, rowNumber, columnName, newValue) {
-  const sheets = await getSheetsClient();
-  const headerRes = await sheets.spreadsheets.values.get({
-    spreadsheetId: SPREADSHEET_ID,
-    range: `${tabName}!A1:Z1`
-  });
-  const headers = (headerRes.data.values && headerRes.data.values[0]) || [];
-  const colIndex = headers.findIndex((h) => String(h || '').trim() === columnName);
-  if (colIndex === -1) return false;
-
-  const colLetter = String.fromCharCode(65 + colIndex);
-  await sheets.spreadsheets.values.update({
-    spreadsheetId: SPREADSHEET_ID,
-    range: `${tabName}!${colLetter}${rowNumber}`,
-    valueInputOption: 'USER_ENTERED',
-    requestBody: { values: [[String(newValue)]] }
-  });
-  return true;
-}
-
 function getNextId(items) {
   let maxId = 0;
   for (const item of items || []) {
     const num = Number(item.id);
-    if (!isNaN(num) && num > maxId) maxId = num;
+    if (!Number.isNaN(num) && num > maxId) maxId = num;
   }
   return maxId + 1;
-}
-
-async function initGoogleSheetDatabase() {
-  try {
-    await ensureSheetTabAndHeaders('Users');
-    await ensureSheetTabAndHeaders('Wells');
-    await ensureSheetTabAndHeaders('Records');
-
-    const users = await readSheetObjects('Users');
-    const adminExists = users.some(
-      (u) => String(u.username || '').trim().toLowerCase() === 'admin'
-    );
-
-    if (!adminExists) {
-      const adminHash = bcrypt.hashSync('admin123', 10);
-      await appendSheetRow('Users', {
-        id: getNextId(users),
-        username: 'admin',
-        password: adminHash,
-        plain_password: 'admin123',
-        role: 'admin',
-        full_name: 'Main Administrator',
-        designation: 'Admin - CGWB',
-        email: 'admin@cgwb.gov.in',
-        mobile: '9999999999',
-        assigned_project: 'ALL'
-      });
-      console.log('Default admin user created in Google Sheet (Users tab).');
-    }
-    console.log(`Google Sheet Database Connected (${SPREADSHEET_ID})!`);
-  } catch (err) {
-    console.error('Google Sheet Init Error:', err.message);
-  }
-}
-
-function getDistanceInMeters(lat1, lon1, lat2, lon2) {
-  const R = 6371000;
-  const toRad = (deg) => (deg * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(toRad(lat1)) *
-      Math.cos(toRad(lat2)) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
 }
 
 function checkAuth(role) {
@@ -368,220 +340,31 @@ function checkLoggedIn(req, res, next) {
   next();
 }
 
-app.get('/', (req, res) => {
-  if (req.session.user) {
-    return res.redirect(req.session.user.role === 'admin' ? '/admin' : '/user');
-  }
-  res.sendFile(path.join(__dirname, 'public', 'login.html'));
-});
-
-app.post('/login', async (req, res) => {
-  try {
-    const { username, password } = req.body;
-    const users = await readSheetObjects('Users');
-    const targetUser = String(username || '').trim().toLowerCase();
-    const user = users.find((u) => String(u.username || '').trim().toLowerCase() === targetUser);
-
-    if (!user || !user.password || !bcrypt.compareSync(String(password || ''), String(user.password))) {
-      return res.json({ success: false, message: 'Invalid Username or Password!' });
-    }
-
-    req.session.user = {
-      id: user.id,
-      username: user.username,
-      role: user.role,
-      full_name: user.full_name,
-      designation: user.designation,
-      email: user.email,
-      mobile: user.mobile,
-      assigned_project: (user.assigned_project || 'ALL').trim()
-    };
-    res.json({ success: true, role: user.role, user: req.session.user });
-  } catch (err) {
-    res.json({ success: false, message: 'Database error: ' + err.message });
-  }
-});
-
-app.get('/logout', (req, res) => {
-  req.session.destroy();
-  res.redirect('/');
-});
-
-app.get('/admin', checkAuth('admin'), (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'admin.html'));
-});
-
-app.get('/user', checkAuth('user'), (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'user.html'));
-});
-
-app.get('/api/me', async (req, res) => {
-  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
-  try {
-    const users = await readSheetObjects('Users');
-    const freshUser = users.find((u) => String(u.id) === String(req.session.user.id));
-    if (freshUser) {
-      req.session.user.assigned_project = (freshUser.assigned_project || 'ALL').trim();
-      return res.json({
-        id: freshUser.id,
-        username: freshUser.username,
-        role: freshUser.role,
-        full_name: freshUser.full_name,
-        designation: freshUser.designation,
-        email: freshUser.email,
-        mobile: freshUser.mobile,
-        assigned_project: req.session.user.assigned_project
-      });
-    }
-    res.json(req.session.user);
-  } catch (err) {
-    res.json(req.session.user);
-  }
-});
-
-app.post('/api/create-user', checkAuth('admin'), async (req, res) => {
-  try {
-    const { username, password, full_name, designation, email, mobile, assigned_project } = req.body;
-    const cleanUsername = String(username || '').trim();
-    if (!cleanUsername || !password || !full_name) {
-      return res.json({ success: false, message: 'Username, Password and Full Name are required.' });
-    }
-
-    const users = await readSheetObjects('Users');
-    const exists = users.some(
-      (u) => String(u.username || '').trim().toLowerCase() === cleanUsername.toLowerCase()
-    );
-    if (exists) {
-      return res.json({ success: false, message: 'Username already exists!' });
-    }
-
-    const hash = bcrypt.hashSync(String(password), 10);
-    await appendSheetRow('Users', {
-      id: getNextId(users),
-      username: cleanUsername,
-      password: hash,
-      plain_password: String(password),
-      role: 'user',
-      full_name: String(full_name).trim(),
-      designation: String(designation || 'Field Officer').trim(),
-      email: String(email || '').trim(),
-      mobile: String(mobile || '').trim(),
-      assigned_project: String(assigned_project || 'ALL').trim()
-    });
-
-    res.json({
-      success: true,
-      message: `New User Created! Username: ${cleanUsername} | Password: ${password}`
-    });
-  } catch (err) {
-    res.json({ success: false, message: 'Error creating user: ' + err.message });
-  }
-});
-
-app.post('/api/update-user-project', checkAuth('admin'), async (req, res) => {
-  try {
-    const { user_id, assigned_project } = req.body;
-    if (!user_id || !assigned_project) {
-      return res.json({ success: false, message: 'User and project are required.' });
-    }
-
-    const users = await readSheetObjects('Users');
-    const targetUser = users.find(
-      (u) => String(u.id) === String(user_id) && String(u.role || '').trim() === 'user'
-    );
-    if (!targetUser || !targetUser._rowNumber) {
-      return res.json({ success: false, message: 'Could not update user project.' });
-    }
-
-    const cleanProj = String(assigned_project).trim();
-    await updateSheetCell('Users', targetUser._rowNumber, 'assigned_project', cleanProj);
-
-    res.json({
-      success: true,
-      message: `User assigned project updated to ${cleanProj === 'GWMR' ? 'Ground Water Monitoring' : cleanProj}!`
-    });
-  } catch (err) {
-    res.json({ success: false, message: 'Error updating user project: ' + err.message });
-  }
-});
-
-app.get('/api/users', checkAuth('admin'), async (req, res) => {
-  try {
-    const users = await readSheetObjects('Users');
-    const fieldUsers = users
-      .filter((u) => String(u.role || '').trim() === 'user')
-      .map((u) => ({
-        id: u.id,
-        username: u.username,
-        plain_password: u.plain_password,
-        full_name: u.full_name,
-        designation: u.designation,
-        email: u.email,
-        mobile: u.mobile,
-        role: u.role,
-        assigned_project: u.assigned_project
-      }))
-      .sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
-    res.json(fieldUsers);
-  } catch (err) {
-    res.json([]);
-  }
-});
-
-async function findExistingWellId(wellIdToCheck) {
-  const target = String(wellIdToCheck || '').trim().toLowerCase();
-  if (!target) return null;
-
-  const allMemorySets = [
-    { list: gwmrMetaWells, label: 'Ground Water Monitoring (GWMR)' },
-    { list: pibMetaWells, label: 'PIB' },
-    { list: nhpMetaWells, label: 'NHP' }
-  ];
-
-  for (const group of allMemorySets) {
-    const found = group.list.find(
-      (w) => String(w.well_id || '').trim().toLowerCase() === target
-    );
-    if (found) {
-      return { well_id: found.well_id, source: group.label };
-    }
-  }
-
-  const sheetWells = await readSheetObjects('Wells');
-  const foundSheetWell = sheetWells.find(
-    (w) => String(w.well_id || '').trim().toLowerCase() === target
-  );
-  if (foundSheetWell) {
-    const projLabel =
-      foundSheetWell.project_name === 'GWMR'
-        ? 'Ground Water Monitoring'
-        : foundSheetWell.project_name;
-    return { well_id: foundSheetWell.well_id, source: projLabel };
-  }
-
-  return null;
-}
-
 const VALID_PROJECTS = ['PIB', 'NHP', 'GWMR', 'NAQUIM'];
+
+async function getAllExistingWellIdsSet() {
+  const set = new Set();
+  [...gwmrMetaWells, ...pibMetaWells, ...nhpMetaWells].forEach((w) => {
+    if (w.well_id) set.add(String(w.well_id).trim().toLowerCase());
+  });
+  try {
+    const sheetWells = await readSheetObjects('Wells');
+    sheetWells.forEach((w) => {
+      if (w.well_id) set.add(String(w.well_id).trim().toLowerCase());
+    });
+  } catch (_) {}
+  return set;
+}
 
 app.post('/api/create-well', checkLoggedIn, async (req, res) => {
   try {
     const { project_name, well_id, district, taluka, village, well_type, latitude, longitude } =
       req.body;
 
-    if (
-      !project_name ||
-      !well_id ||
-      !district ||
-      !taluka ||
-      !village ||
-      !latitude ||
-      !longitude
-    ) {
+    if (!project_name || !district || !taluka || !village || !latitude || !longitude) {
       return res.json({
         success: false,
-        message:
-          'Please fill all required Well fields (Project, Well ID, District, Taluka, Village, Latitude, Longitude).'
+        message: 'Please fill Project, District, Taluka, Village, Latitude, and Longitude.'
       });
     }
 
@@ -590,33 +373,23 @@ app.post('/api/create-well', checkLoggedIn, async (req, res) => {
       return res.json({ success: false, message: 'Invalid project selected.' });
     }
 
-    let assignedProj = 'ALL';
-    if (req.session.user.role !== 'admin') {
-      const users = await readSheetObjects('Users');
-      const uRow = users.find((u) => String(u.id) === String(req.session.user.id));
-      assignedProj = (
-        (uRow && uRow.assigned_project) ||
-        req.session.user.assigned_project ||
-        'ALL'
-      )
-        .trim()
-        .toUpperCase();
-
-      if (assignedProj !== 'ALL' && cleanProj !== assignedProj) {
-        const label = assignedProj === 'GWMR' ? 'Ground Water Monitoring' : assignedProj;
-        return res.json({
-          success: false,
-          message: `Access Denied! You can only create Well IDs in your assigned project (${label}).`
-        });
-      }
+    const existingSet = await getAllExistingWellIdsSet();
+    let finalWellId = String(well_id || '').trim();
+    if (!finalWellId) {
+      finalWellId = generateDmsWellId(latitude, longitude, existingSet);
     }
 
-    const trimmedWellId = String(well_id).trim();
-    const existing = await findExistingWellId(trimmedWellId);
-    if (existing) {
+    if (!/^W\d{14,}$/i.test(finalWellId)) {
       return res.json({
         success: false,
-        message: `Duplicate Well ID Blocked! Well ID "${existing.well_id}" already exists in ${existing.source}. Well ID must be 100% unique.`
+        message: 'Well ID must start with W and follow DMS format (e.g., W195414077345601).'
+      });
+    }
+
+    if (existingSet.has(finalWellId.toLowerCase())) {
+      return res.json({
+        success: false,
+        message: `Duplicate Well ID Blocked! "${finalWellId}" already exists.`
       });
     }
 
@@ -624,7 +397,7 @@ app.post('/api/create-well', checkLoggedIn, async (req, res) => {
     const cleanWell = {
       id: getNextId(sheetWells),
       project_name: cleanProj,
-      well_id: trimmedWellId,
+      well_id: finalWellId,
       district: String(district).trim(),
       taluka: String(taluka).trim(),
       village: String(village).trim(),
@@ -636,17 +409,12 @@ app.post('/api/create-well', checkLoggedIn, async (req, res) => {
     };
 
     await appendSheetRow('Wells', cleanWell);
+    appendWellToMetaFiles(cleanWell);
 
-    if (cleanWell.project_name === 'GWMR') gwmrMetaWells.unshift(cleanWell);
-    else if (cleanWell.project_name === 'PIB') pibMetaWells.unshift(cleanWell);
-    else if (cleanWell.project_name === 'NHP') nhpMetaWells.unshift(cleanWell);
-
-    const projDisplay =
-      cleanWell.project_name === 'GWMR' ? 'Ground Water Monitoring' : cleanWell.project_name;
     res.json({
       success: true,
       well: cleanWell,
-      message: `Unique Well ID "${cleanWell.well_id}" created and added to ${projDisplay}!`
+      message: `Unique Well ID "${cleanWell.well_id}" created and added to ${cleanProj} meta sheet!`
     });
   } catch (err) {
     res.json({ success: false, message: 'Error saving new Well ID: ' + err.message });
@@ -654,199 +422,25 @@ app.post('/api/create-well', checkLoggedIn, async (req, res) => {
 });
 
 app.get('/api/well-counts', checkAuth('admin'), async (req, res) => {
+  reloadAllMetaMemory();
+  let naquimCount = 0;
   try {
     const sheetWells = await readSheetObjects('Wells');
-    const dbMap = {};
-    sheetWells.forEach((w) => {
-      const p = String(w.project_name || '').trim().toUpperCase();
-      dbMap[p] = (dbMap[p] || 0) + 1;
-    });
+    naquimCount = sheetWells.filter(
+      (w) => String(w.project_name || '').trim().toUpperCase() === 'NAQUIM'
+    ).length;
+  } catch (_) {}
 
-    const counts = {
-      PIB: pibMetaWells.length + (dbMap['PIB'] || 0),
-      NHP: nhpMetaWells.length + (dbMap['NHP'] || 0),
-      GWMR: gwmrMetaWells.length + (dbMap['GWMR'] || 0),
-      NAQUIM: dbMap['NAQUIM'] || 0
-    };
-    counts.TOTAL = counts.PIB + counts.NHP + counts.GWMR + counts.NAQUIM;
-    res.json(counts);
-  } catch (err) {
-    res.json({ PIB: 0, NHP: 0, GWMR: 0, NAQUIM: 0, TOTAL: 0 });
-  }
-});
-
-app.get('/api/wells', async (req, res) => {
-  const project = req.query.project ? String(req.query.project).trim().toUpperCase() : '';
-  try {
-    const sheetWells = await readSheetObjects('Wells');
-    const customWells = (project
-      ? sheetWells.filter((w) => String(w.project_name || '').trim().toUpperCase() === project)
-      : sheetWells
-    ).sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
-
-    if (project === 'GWMR') return res.json([...customWells, ...gwmrMetaWells]);
-    if (project === 'PIB') return res.json([...customWells, ...pibMetaWells]);
-    if (project === 'NHP') return res.json([...customWells, ...nhpMetaWells]);
-    if (project) return res.json(customWells);
-
-    res.json([...customWells, ...gwmrMetaWells, ...pibMetaWells, ...nhpMetaWells]);
-  } catch (err) {
-    if (project === 'GWMR') return res.json(gwmrMetaWells);
-    if (project === 'PIB') return res.json(pibMetaWells);
-    if (project === 'NHP') return res.json(nhpMetaWells);
-    res.json([...gwmrMetaWells, ...pibMetaWells, ...nhpMetaWells]);
-  }
-});
-
-app.post('/api/submit-record', checkAuth('user'), async (req, res) => {
-  try {
-    const {
-      project_name,
-      season,
-      district,
-      taluka,
-      village,
-      well_type,
-      well_id,
-      water_level,
-      ec,
-      temperature,
-      latitude,
-      longitude,
-      target_lat,
-      target_lon,
-      entry_datetime,
-      remarks
-    } = req.body;
-
-    const users = await readSheetObjects('Users');
-    const uRow = users.find((u) => String(u.id) === String(req.session.user.id));
-    const assignedProj = (
-      (uRow && uRow.assigned_project) ||
-      req.session.user.assigned_project ||
-      'ALL'
-    ).trim();
-
-    if (assignedProj !== 'ALL' && project_name !== assignedProj) {
-      return res.json({
-        success: false,
-        message: `Access Denied! You are currently assigned to project ${
-          assignedProj === 'GWMR' ? 'Ground Water Monitoring' : assignedProj
-        }.`
-      });
-    }
-
-    if (!latitude || !longitude || isNaN(parseFloat(latitude)) || isNaN(parseFloat(longitude))) {
-      return res.json({
-        success: false,
-        message: 'Please enable your location! Data cannot be submitted without live GPS.'
-      });
-    }
-
-    const assignedLat = parseFloat(target_lat);
-    const assignedLon = parseFloat(target_lon);
-    const userLat = parseFloat(latitude);
-    const userLon = parseFloat(longitude);
-
-    if (!isNaN(assignedLat) && !isNaN(assignedLon)) {
-      const distance = getDistanceInMeters(assignedLat, assignedLon, userLat, userLon);
-      if (distance > 20) {
-        return res.json({
-          success: false,
-          message: `Please Visit at Exact Location! You are ${Math.round(
-            distance
-          )} meters away from the site (Allowed: within 20 meters).`
-        });
-      }
-    } else {
-      return res.json({
-        success: false,
-        message: 'Assigned site coordinates missing. Please select a valid Well ID.'
-      });
-    }
-
-    const records = await readSheetObjects('Records');
-    const submitted_by = `${req.session.user.full_name} (${req.session.user.username})`;
-    const displayProjName =
-      project_name === 'GWMR' ? 'Ground Water Monitoring' : project_name;
-
-    await appendSheetRow('Records', {
-      id: getNextId(records),
-      project_name: project_name || '',
-      submitted_by,
-      season: season || 'N/A',
-      district: district || '',
-      taluka: taluka || '',
-      village: village || '',
-      well_type: well_type || '',
-      well_id: well_id || '',
-      water_level: water_level || '',
-      ec: ec || '',
-      temperature: temperature || '',
-      latitude: latitude || '',
-      longitude: longitude || '',
-      entry_datetime: entry_datetime || '',
-      remarks: remarks || '',
-      created_at: new Date().toISOString()
-    });
-
-    res.json({
-      success: true,
-      message: `${displayProjName} data successfully verified and saved from site location!`
-    });
-  } catch (err) {
-    res.json({ success: false, message: 'Failed to save data: ' + err.message });
-  }
-});
-
-async function getFilteredRecords({ project, from, to }) {
-  const records = await readSheetObjects('Records');
-  const filtered = records.filter((r) => {
-    if (project && project !== 'ALL' && r.project_name !== project) return false;
-    const entryDateStr = String(r.entry_datetime || '').slice(0, 10);
-    if (from && (!entryDateStr || entryDateStr < from)) return false;
-    if (to && (!entryDateStr || entryDateStr > to)) return false;
-    return true;
-  });
-  return filtered.sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
-}
-
-app.get('/api/records', checkAuth('admin'), async (req, res) => {
-  try {
-    const rows = await getFilteredRecords({});
-    const cleanRows = rows.map(({ _rowNumber, ...rest }) => rest);
-    res.json(cleanRows);
-  } catch (err) {
-    res.json([]);
-  }
-});
-
-app.get('/api/export-excel', checkAuth('admin'), async (req, res) => {
-  try {
-    const { project, from, to } = req.query;
-    const rows = await getFilteredRecords({ project, from, to });
-    const cleanRows = rows.map(({ _rowNumber, ...rest }) => rest);
-
-    const worksheet = XLSX.utils.json_to_sheet(cleanRows);
-    const workbook = XLSX.utils.book_new();
-    const sheetName =
-      project && project !== 'ALL'
-        ? project === 'GWMR'
-          ? 'Ground_Water_Monitoring'
-          : project
-        : 'All_Projects';
-    XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
-
-    const fileName = `CGWB_${sheetName}_Report.xlsx`;
-    const filePath = path.join(__dirname, fileName);
-    XLSX.writeFile(workbook, filePath);
-    res.download(filePath);
-  } catch (err) {
-    res.status(500).send('Error exporting Excel: ' + err.message);
-  }
+  const counts = {
+    PIB: pibMetaWells.length,
+    NHP: nhpMetaWells.length,
+    GWMR: gwmrMetaWells.length,
+    NAQUIM: naquimCount
+  };
+  counts.TOTAL = counts.PIB + counts.NHP + counts.GWMR + counts.NAQUIM;
+  res.json(counts);
 });
 
 app.listen(PORT, async () => {
   console.log(`CGWB App running at: http://localhost:${PORT}`);
-  await initGoogleSheetDatabase();
 });
