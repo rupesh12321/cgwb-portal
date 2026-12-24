@@ -22,6 +22,58 @@ const META_TABS = {
 
 const VALID_PROJECTS = ['PIB', 'NHP', 'GWMR', 'NAQUIM'];
 
+// 14 Ground Water Monitoring Routes -> Normalized District Aliases
+const GWMR_ROUTE_DISTRICTS = {
+  'Route 1 - Pune & Raigad': ['pune', 'raigad'],
+  'Route 2 - Thane, Palghar & Mumbai': ['thane', 'palghar', 'mumbai', 'mumbai suburban', 'mumbai city'],
+  'Route 3 - Ahilyanagar & Beed': ['ahilyanagar', 'ahmednagar', 'beed'],
+  'Route 4 - Kolhapur, Satara & Sangli': ['kolhapur', 'satara', 'sangli'],
+  'Route 5 - Parbhani, Hingoli & Nanded': ['parbhani', 'hingoli', 'nanded'],
+  'Route 6 - Akola, Washim & Buldhana': ['akola', 'washim', 'buldhana'],
+  'Route 7 - Nashik, Dhule & Nandurbar': ['nashik', 'dhule', 'nandurbar'],
+  'Route 8 - Chandrapur & Gadchiroli': ['chandrapur', 'gadchiroli'],
+  'Route 9 - Chhatrapati Sambhajinagar, Jalgaon & Jalna': ['chhatrapati sambhajinagar', 'aurangabad', 'jalgaon', 'jalna'],
+  'Route 10 - Ratnagiri & Sindhudurg': ['ratnagiri', 'sindhudurg'],
+  'Route 11 - Wardha & Yavatmal': ['wardha', 'yavatmal'],
+  'Route 12 - Dharashiv, Latur & Solapur': ['dharashiv', 'osmanabad', 'latur', 'solapur'],
+  'Route 13 - Amravati': ['amravati'],
+  'Route 14 - Bhandara, Gondia, Nagpur Urban & Rural': ['bhandara', 'gondia', 'nagpur', 'nagpur urban', 'nagpur rural']
+};
+
+function normalizeDistrictName(val) {
+  return String(val ?? '')
+    .toLowerCase()
+    .replace(/district/gi, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function resolveRouteKey(routeVal) {
+  const raw = String(routeVal ?? '').trim();
+  if (!raw || raw.toUpperCase() === 'ALL') return '';
+  if (GWMR_ROUTE_DISTRICTS[raw]) return raw;
+  const rawLower = raw.toLowerCase();
+  const matched = Object.keys(GWMR_ROUTE_DISTRICTS).find((k) => {
+    const kLower = k.toLowerCase();
+    if (kLower === rawLower) return true;
+    const m = rawLower.match(/^route\s*\d+/);
+    return m && kLower.startsWith(m[0]);
+  });
+  return matched || raw;
+}
+
+function filterWellsByRoute(wells, project, routeVal) {
+  if (String(project || '').trim().toUpperCase() !== 'GWMR') return wells;
+  const key = resolveRouteKey(routeVal);
+  if (!key || !GWMR_ROUTE_DISTRICTS[key]) return wells;
+  const allowed = GWMR_ROUTE_DISTRICTS[key];
+  return (wells || []).filter((w) => {
+    const norm = normalizeDistrictName(w?.district);
+    return allowed.some((d) => norm === d || norm.includes(d));
+  });
+}
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(
@@ -45,7 +97,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 const SHEET_HEADERS = {
   Users: [
     'id', 'username', 'password', 'plain_password', 'role',
-    'full_name', 'designation', 'email', 'mobile', 'assigned_project'
+    'full_name', 'designation', 'email', 'mobile', 'assigned_project', 'assigned_routes'
   ],
   Wells: [
     'id', 'project_name', 'well_id', 'district', 'taluka', 'village',
@@ -215,7 +267,9 @@ async function updateSheetCell(tabName, rowNumber, columnName, newValue) {
     range: `${tabName}!A1:Z1`
   });
   const headers = (headerRes.data.values && headerRes.data.values[0]) || [];
-  const colIndex = headers.findIndex((h) => String(h || '').trim() === columnName);
+  const colIndex = headers.findIndex(
+    (h) => String(h || '').trim().toLowerCase() === String(columnName || '').trim().toLowerCase()
+  );
   if (colIndex === -1) return false;
 
   const colLetter = String.fromCharCode(65 + colIndex);
@@ -378,7 +432,8 @@ async function initGoogleSheetDatabase() {
         designation: 'Admin - CGWB',
         email: 'admin@cgwb.gov.in',
         mobile: '9999999999',
-        assigned_project: 'ALL'
+        assigned_project: 'ALL',
+        assigned_routes: ''
       });
       console.log('Default admin user created in Google Sheet (Users tab).');
     }
@@ -437,6 +492,11 @@ app.post('/login', async (req, res) => {
       return res.json({ success: false, message: 'Invalid Username or Password!' });
     }
 
+    const assignedProject = (user.assigned_project || 'ALL').trim();
+    const assignedRoutes = assignedProject.toUpperCase() === 'GWMR'
+      ? resolveRouteKey(user.assigned_routes || '')
+      : '';
+
     req.session.user = {
       id: user.id,
       username: user.username,
@@ -445,7 +505,8 @@ app.post('/login', async (req, res) => {
       designation: user.designation,
       email: user.email,
       mobile: user.mobile,
-      assigned_project: (user.assigned_project || 'ALL').trim()
+      assigned_project: assignedProject,
+      assigned_routes: assignedRoutes
     };
     res.json({ success: true, role: user.role, user: req.session.user });
   } catch (err) {
@@ -473,7 +534,12 @@ app.get('/api/me', async (req, res) => {
     const users = await readSheetObjects('Users');
     const freshUser = users.find((u) => String(u.id) === String(req.session.user.id));
     if (freshUser) {
-      req.session.user.assigned_project = (freshUser.assigned_project || 'ALL').trim();
+      const assignedProject = (freshUser.assigned_project || 'ALL').trim();
+      const assignedRoutes = assignedProject.toUpperCase() === 'GWMR'
+        ? resolveRouteKey(freshUser.assigned_routes || '')
+        : '';
+      req.session.user.assigned_project = assignedProject;
+      req.session.user.assigned_routes = assignedRoutes;
       return res.json({
         id: freshUser.id,
         username: freshUser.username,
@@ -482,7 +548,8 @@ app.get('/api/me', async (req, res) => {
         designation: freshUser.designation,
         email: freshUser.email,
         mobile: freshUser.mobile,
-        assigned_project: req.session.user.assigned_project
+        assigned_project: assignedProject,
+        assigned_routes: assignedRoutes
       });
     }
     res.json(req.session.user);
@@ -494,7 +561,7 @@ app.get('/api/me', async (req, res) => {
 // ---------------- USER MANAGEMENT ROUTES ----------------
 app.post('/api/create-user', checkAuth('admin'), async (req, res) => {
   try {
-    const { username, password, full_name, designation, email, mobile, assigned_project } = req.body;
+    const { username, password, full_name, designation, email, mobile, assigned_project, assigned_routes } = req.body;
     const cleanUsername = String(username || '').trim();
     if (!cleanUsername || !password || !full_name) {
       return res.json({ success: false, message: 'Username, Password and Full Name are required.' });
@@ -508,6 +575,11 @@ app.post('/api/create-user', checkAuth('admin'), async (req, res) => {
       return res.json({ success: false, message: 'Username already exists!' });
     }
 
+    const cleanProject = String(assigned_project || 'ALL').trim();
+    const cleanRoute = cleanProject.toUpperCase() === 'GWMR'
+      ? resolveRouteKey(assigned_routes || '')
+      : '';
+
     const hash = bcrypt.hashSync(String(password), 10);
     await appendSheetRow('Users', {
       id: getNextId(users),
@@ -519,12 +591,13 @@ app.post('/api/create-user', checkAuth('admin'), async (req, res) => {
       designation: String(designation || 'Field Officer').trim(),
       email: String(email || '').trim(),
       mobile: String(mobile || '').trim(),
-      assigned_project: String(assigned_project || 'ALL').trim()
+      assigned_project: cleanProject,
+      assigned_routes: cleanRoute
     });
 
     res.json({
       success: true,
-      message: `New User Created! Username: ${cleanUsername} | Password: ${password}`
+      message: `New User Created! Username: ${cleanUsername} | Password: ${password}${cleanRoute ? ` | Route: ${cleanRoute}` : ''}`
     });
   } catch (err) {
     res.json({ success: false, message: 'Error creating user: ' + err.message });
@@ -533,7 +606,7 @@ app.post('/api/create-user', checkAuth('admin'), async (req, res) => {
 
 app.post('/api/update-user-project', checkAuth('admin'), async (req, res) => {
   try {
-    const { user_id, assigned_project } = req.body;
+    const { user_id, assigned_project, assigned_routes } = req.body;
     if (!user_id || !assigned_project) {
       return res.json({ success: false, message: 'User and project are required.' });
     }
@@ -547,14 +620,47 @@ app.post('/api/update-user-project', checkAuth('admin'), async (req, res) => {
     }
 
     const cleanProj = String(assigned_project).trim();
+    const cleanRoute = cleanProj.toUpperCase() === 'GWMR'
+      ? resolveRouteKey(assigned_routes !== undefined ? assigned_routes : (targetUser.assigned_routes || ''))
+      : '';
+
     await updateSheetCell('Users', targetUser._rowNumber, 'assigned_project', cleanProj);
+    await updateSheetCell('Users', targetUser._rowNumber, 'assigned_routes', cleanRoute);
 
     res.json({
       success: true,
-      message: `User assigned project updated to ${cleanProj === 'GWMR' ? 'Ground Water Monitoring' : cleanProj}!`
+      message: `User assigned project updated to ${cleanProj === 'GWMR' ? 'Ground Water Monitoring' : cleanProj}${cleanRoute ? ` (${cleanRoute})` : ''}!`
     });
   } catch (err) {
     res.json({ success: false, message: 'Error updating user project: ' + err.message });
+  }
+});
+
+app.post('/api/update-user-route', checkAuth('admin'), async (req, res) => {
+  try {
+    const { user_id, assigned_routes } = req.body;
+    if (!user_id) {
+      return res.json({ success: false, message: 'User is required.' });
+    }
+
+    const users = await readSheetObjects('Users');
+    const targetUser = users.find(
+      (u) => String(u.id) === String(user_id) && String(u.role || '').trim() === 'user'
+    );
+    if (!targetUser || !targetUser._rowNumber) {
+      return res.json({ success: false, message: 'Could not update user route.' });
+    }
+
+    const isGwmr = String(targetUser.assigned_project || '').trim().toUpperCase() === 'GWMR';
+    const cleanRoute = isGwmr ? resolveRouteKey(assigned_routes || '') : '';
+    await updateSheetCell('Users', targetUser._rowNumber, 'assigned_routes', cleanRoute);
+
+    res.json({
+      success: true,
+      message: cleanRoute ? `Route updated to ${cleanRoute}!` : 'Route cleared.'
+    });
+  } catch (err) {
+    res.json({ success: false, message: 'Error updating user route: ' + err.message });
   }
 });
 
@@ -572,7 +678,10 @@ app.get('/api/users', checkAuth('admin'), async (req, res) => {
         email: u.email,
         mobile: u.mobile,
         role: u.role,
-        assigned_project: u.assigned_project
+        assigned_project: u.assigned_project,
+        assigned_routes: String(u.assigned_project || '').trim().toUpperCase() === 'GWMR'
+          ? resolveRouteKey(u.assigned_routes || '')
+          : ''
       }))
       .sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
     res.json(fieldUsers);
@@ -721,7 +830,20 @@ app.get('/api/wells', async (req, res) => {
       return true;
     });
 
-    res.json([...customWells, ...dedupedMeta]);
+    let combined = [...customWells, ...dedupedMeta];
+
+    // Server-side route filtering for GWMR non-admin users
+    if (project === 'GWMR' && req.session.user && req.session.user.role !== 'admin') {
+      let userRoute = req.session.user.assigned_routes || '';
+      try {
+        const users = await readSheetObjects('Users');
+        const fresh = users.find((u) => String(u.id) === String(req.session.user.id));
+        if (fresh) userRoute = fresh.assigned_routes || '';
+      } catch (_) {}
+      combined = filterWellsByRoute(combined, 'GWMR', userRoute);
+    }
+
+    res.json(combined);
   } catch (err) {
     res.json([]);
   }
