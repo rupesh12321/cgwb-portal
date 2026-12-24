@@ -22,7 +22,7 @@ const META_TABS = {
 
 const VALID_PROJECTS = ['PIB', 'NHP', 'GWMR', 'NAQUIM'];
 
-// 14 Ground Water Monitoring Routes -> Normalized District Aliases
+// 15 Ground Water Monitoring Routes -> Normalized District Aliases
 const GWMR_ROUTE_DISTRICTS = {
   'Route 1 - Pune & Raigad': ['pune', 'raigad'],
   'Route 2 - Thane, Palghar & Mumbai': ['thane', 'palghar', 'mumbai', 'mumbai suburban', 'mumbai city'],
@@ -37,7 +37,8 @@ const GWMR_ROUTE_DISTRICTS = {
   'Route 11 - Wardha & Yavatmal': ['wardha', 'yavatmal'],
   'Route 12 - Dharashiv, Latur & Solapur': ['dharashiv', 'osmanabad', 'latur', 'solapur'],
   'Route 13 - Amravati': ['amravati'],
-  'Route 14 - Bhandara, Gondia, Nagpur Urban & Rural': ['bhandara', 'gondia', 'nagpur', 'nagpur urban', 'nagpur rural']
+  'Route 14 - Bhandara & Gondia': ['bhandara', 'gondia'],
+  'Route 15 - Nagpur Urban & Rural': ['nagpur', 'nagpur urban', 'nagpur rural']
 };
 
 function normalizeDistrictName(val) {
@@ -72,6 +73,17 @@ function filterWellsByRoute(wells, project, routeVal) {
     const norm = normalizeDistrictName(w?.district);
     return allowed.some((d) => norm === d || norm.includes(d));
   });
+}
+
+function colIndexToLetter(index) {
+  let num = index + 1;
+  let letters = '';
+  while (num > 0) {
+    const rem = (num - 1) % 26;
+    letters = String.fromCharCode(65 + rem) + letters;
+    num = Math.floor((num - 1) / 26);
+  }
+  return letters;
 }
 
 app.use(express.json());
@@ -272,7 +284,7 @@ async function updateSheetCell(tabName, rowNumber, columnName, newValue) {
   );
   if (colIndex === -1) return false;
 
-  const colLetter = String.fromCharCode(65 + colIndex);
+  const colLetter = colIndexToLetter(colIndex);
   await sheets.spreadsheets.values.update({
     spreadsheetId: SPREADSHEET_ID,
     range: `${tabName}!${colLetter}${rowNumber}`,
@@ -916,15 +928,16 @@ app.post('/api/submit-record', checkAuth('user'), async (req, res) => {
       remarks
     } = req.body;
 
+    const cleanProject = String(project_name || '').trim().toUpperCase();
     const users = await readSheetObjects('Users');
     const uRow = users.find((u) => String(u.id) === String(req.session.user.id));
     const assignedProj = (
       (uRow && uRow.assigned_project) ||
       req.session.user.assigned_project ||
       'ALL'
-    ).trim();
+    ).trim().toUpperCase();
 
-    if (assignedProj !== 'ALL' && project_name !== assignedProj) {
+    if (assignedProj !== 'ALL' && cleanProject !== assignedProj) {
       return res.json({
         success: false,
         message: `Access Denied! You are currently assigned to project ${
@@ -964,11 +977,11 @@ app.post('/api/submit-record', checkAuth('user'), async (req, res) => {
 
     const records = await readSheetObjects('Records');
     const submitted_by = `${req.session.user.full_name} (${req.session.user.username})`;
-    const displayProjName = project_name === 'GWMR' ? 'Ground Water Monitoring' : project_name;
+    const displayProjName = cleanProject === 'GWMR' ? 'Ground Water Monitoring' : cleanProject;
 
     await appendSheetRow('Records', {
       id: getNextId(records),
-      project_name: project_name || '',
+      project_name: cleanProject,
       submitted_by,
       season: season || 'N/A',
       district: district || '',
@@ -998,7 +1011,7 @@ app.post('/api/submit-record', checkAuth('user'), async (req, res) => {
 async function getFilteredRecords({ project, from, to }) {
   const records = await readSheetObjects('Records');
   const filtered = records.filter((r) => {
-    if (project && project !== 'ALL' && r.project_name !== project) return false;
+    if (project && project !== 'ALL' && String(r.project_name || '').trim().toUpperCase() !== String(project).trim().toUpperCase()) return false;
     const entryDateStr = String(r.entry_datetime || '').slice(0, 10);
     if (from && (!entryDateStr || entryDateStr < from)) return false;
     if (to && (!entryDateStr || entryDateStr > to)) return false;
